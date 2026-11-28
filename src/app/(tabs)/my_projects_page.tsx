@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
+import type { DocumentPickerAsset } from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,7 +19,52 @@ import { exportSheetsToPdf } from '../../../components/project_ant_src/pdfExport
 import PdfRenderBridge from '../../../components/project_ant_src/pdfRenderBridge';
 import { splitPdfIntoSheets } from '../../../components/project_ant_src/pdfSplitter';
 import SheetEditor from '../../../components/project_ant_src/SheetEditor';
-import { Project, Stroke, TaskPin } from '../../../components/project_ant_src/types';
+import { Project, SheetFile, Stroke, TaskPin } from '../../../components/project_ant_src/types';
+import { authenticatedFetch } from '../../lib/api'
+import { MAX_FILE_SIZE } from '../../lib/supabase';
+
+type SavedFloor = {
+  floor_id: number;
+  project_id: number;
+  floor_plan_pdf: string;
+  page_number: number;
+  pdf_name: string | null;
+};
+
+function floorTitle(floor: SavedFloor, fallbackName: string): string {
+  const pdfName = (floor.pdf_name || fallbackName).replace(/\.pdf$/i, '');
+  return `Floor ${floor.page_number} - ${pdfName}`;
+}
+
+function matchSavedFloors(sheets: SheetFile[], floors: SavedFloor[]): SheetFile[] {
+  return sheets.map((sheet) => {
+    const floor = floors.find((row) => row.page_number === sheet.sheetNumber);
+    if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
+    return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, 'PDF') };
+  });
+}
+
+async function savePdfFloors(projectId: string, asset: DocumentPickerAsset): Promise<SavedFloor[]> {
+  const form = new FormData();
+  if (Platform.OS === 'web') {
+    if (!asset.file) throw new Error('Could not read the selected PDF.');
+    form.append('pdf', asset.file, asset.name);
+  } else {
+    form.append('pdf', {
+      uri: asset.uri,
+      name: asset.name,
+      type: 'application/pdf',
+    } as unknown as Blob);
+  }
+
+  const response = await authenticatedFetch(`/projects/${projectId}/floors`, {
+    method: 'POST',
+    body: form,
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not save PDF.');
+  return data.floors;
+}
 
 export default function my_projects_page() {
   const [showPreview, setShowPreview] = useState(false);
@@ -33,6 +79,10 @@ export default function my_projects_page() {
   const [pendingMobilePdf, setPendingMobilePdf] = useState<{
     base64: string;
     baseName: string;
+    asset?: DocumentPickerAsset;
+    floors?: SavedFloor[];
+    remaining?: SavedFloor[][];
+    projectId: string;
   } | null>(null);
 
 
@@ -46,6 +96,66 @@ export default function my_projects_page() {
 
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
   const activeSheet = activeProject?.sheets.find((s) => s.id === activeSheetId) || null;
+
+  const queueMobileFloorPdf = async (projectId: string, groups: SavedFloor[][]) => {
+    const [floors, ...remaining] = groups;
+    if (!floors) {
+      setIsProcessingPdf(false);
+      return;
+    }
+    const path = `${FileSystem.cacheDirectory}floor-${Date.now()}.pdf`;
+    const download = await FileSystem.downloadAsync(floors[0].floor_plan_pdf, path);
+    const base64 = await FileSystem.readAsStringAsync(download.uri, { encoding: 'base64' });
+    setPendingMobilePdf({ base64, baseName: floors[0].pdf_name || 'PDF', floors, remaining, projectId });
+  };
+
+  useEffect(() => {
+    if (!activeProjectId) return;
+    const project = projects.find((item) => item.id === activeProjectId);
+    if (!project || project.sheets.length > 0) return;
+    let cancelled = false;
+
+    const loadFloors = async () => {
+      setIsSplitting(true);
+      setProgress('Loading floors...');
+      try {
+        const response = await authenticatedFetch(`/projects/${activeProjectId}/floors`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load floors.');
+        const groups = Object.values(
+          (data.floors as SavedFloor[]).reduce<Record<string, SavedFloor[]>>((result, floor) => {
+            (result[floor.floor_plan_pdf] ??= []).push(floor);
+            return result;
+          }, {}),
+        );
+        if (cancelled || groups.length === 0) return;
+
+        if (Platform.OS !== 'web') {
+          setIsProcessingPdf(true);
+          await queueMobileFloorPdf(activeProjectId, groups);
+          return;
+        }
+
+        const sheets: SheetFile[] = [];
+        for (const floors of groups) {
+          const rendered = await splitPdfIntoSheets(floors[0].floor_plan_pdf, floors[0].pdf_name || 'PDF.pdf');
+          sheets.push(...matchSavedFloors(rendered, floors));
+        }
+        if (!cancelled) setProjects((prev) => prev.map((item) =>
+          item.id === activeProjectId ? { ...item, sheets } : item
+        ));
+      } catch (error) {
+        if (!cancelled) alert(error instanceof Error ? error.message : 'Could not load floors.');
+        setIsProcessingPdf(false);
+      } finally {
+        setIsSplitting(false);
+        setProgress('');
+      }
+    };
+
+    void loadFloors();
+    return () => { cancelled = true; };
+  }, [activeProjectId]);
   
   // Delete a project from the dashboard
   const handleDeleteProject = (projectId: string, projectName: string) => {
@@ -119,25 +229,41 @@ export default function my_projects_page() {
   };
 
   // Create a brand new project card starting with nextTaskNumber = 1
-  const handleCreateProject = () => {
-    const cleanName = newProjectName.trim() || `Project #${projects.length + 1}`;
-    const newProject: Project = {
-      id: `proj_${Date.now()}`,
-      name: cleanName,
-      createdAt: new Date().toLocaleDateString(),
-      sheets: Array.of(),
-      nextTaskNumber: 1,
-    };
+  const handleCreateProject = async () => {
+    if (!newProjectName.trim()) {
+      alert('Enter a project name.');
+      return;
+    }
+    try {
+      const response = await authenticatedFetch("/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_name: newProjectName.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not create project.");
+      // console.log(`new project data returned:`, JSON.stringify(data, null, 2))
 
-    setProjects((prev) => [...prev, newProject]);
-    setNewProjectName('');
-    setIsNewProjectModalOpen(false);
-    setActiveProjectId(newProject.id);
+      const newProject: Project = {
+        id: String(data.project.id),
+        name: data.project.project_name,
+        createdAt: new Date(data.project.created_on).toLocaleDateString(),
+        sheets: Array.of(),
+        nextTaskNumber: 1,
+      };
+
+      setProjects((prev) => [...prev, newProject]);
+      setNewProjectName('');
+      setIsNewProjectModalOpen(false);
+      setActiveProjectId(newProject.id);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Could not create project.');
+    }
   };
 
   // Upload & split a PDF inside the currently open project
   const handleUploadPdf = async () => {
-    if (!activeProject) return;
+    if (!activeProject || isSplitting || isProcessingPdf) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: 'application/pdf',
@@ -147,40 +273,48 @@ export default function my_projects_page() {
       if (result.canceled || !result.assets?.length) return;
 
       const asset = result.assets[0];
+      if (asset.size && asset.size > MAX_FILE_SIZE) {
+        throw new Error('PDF must be 10 MB or smaller.');
+      }
 
       if (Platform.OS !== 'web') {
-        console.log('1. Mobile PDF picked:', asset.name, asset.uri);
         setIsProcessingPdf(true);
         const base64 = await FileSystem.readAsStringAsync(asset.uri, {
           encoding: 'base64',
         });
-        console.log('2. Base64 length:', base64.length);
         const baseName = asset.name.replace(/\.pdf$/i, '');
-        setPendingMobilePdf({ base64, baseName });
+        setPendingMobilePdf({ base64, baseName, asset, projectId: activeProject.id });
         return;
       }
 
-      
-      const file = result.assets.at(0)!;
       setIsSplitting(true);
       setProgress('Opening PDF...');
 
       const newSheets = await splitPdfIntoSheets(
-        file.uri,
-        file.name,
+        asset.uri,
+        asset.name,
         (current, total) => setProgress(`Splitting page ${current} of ${total}...`)
       );
+
+      setProgress('Saving PDF...');
+      const savedFloors = await savePdfFloors(activeProject.id, asset);
+      const sheetsWithIds = newSheets.map((sheet) => {
+        const floor = savedFloors.find((row) => row.page_number === sheet.sheetNumber);
+        if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
+        return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, asset.name) };
+      });
 
       setProjects((prev) =>
         prev.map((proj) =>
           proj.id === activeProject.id
-            ? { ...proj, sheets: [...proj.sheets, ...newSheets] }
+            ? { ...proj, sheets: [...proj.sheets, ...sheetsWithIds] }
             : proj
         )
       );
     } catch (error: any) {
       console.error('PDF split failed:', error);
       alert(`Error: ${error?.message || error}`);
+      setIsProcessingPdf(false);
     } finally {
       setIsSplitting(false);
       setProgress('');
@@ -239,6 +373,29 @@ export default function my_projects_page() {
       setProgress('');
     }
   };
+
+  useEffect(() => {
+    const loadProjects = async () => {
+      try {
+        const response = await authenticatedFetch("/projects");
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load projects.");
+
+        setProjects(data.projects.map((row: any) => ({
+          id: String(row.id),
+          name: row.project_name,
+          createdAt: new Date(row.created_on).toLocaleDateString(),
+          sheets: [],
+          nextTaskNumber: 1,
+        })));
+        console.log("loaded projects: ", projects)
+      } catch (error) {
+        alert(error instanceof Error ? error.message : "Could not load projects.");
+      }
+    };
+
+    void loadProjects();
+  }, []);
 
   // =========================================================================
   // LEVEL 3: SHEET EDITOR (Annotate & Drop Task Pins inside Active Project)
@@ -325,7 +482,7 @@ export default function my_projects_page() {
             <TouchableOpacity
               style={styles.uploadBtn}
               onPress={handleUploadPdf}
-              disabled={isSplitting}
+              disabled={isSplitting || isProcessingPdf}
             >
               <Text style={styles.uploadBtnText}>+ Upload PDF</Text>
             </TouchableOpacity>
@@ -333,18 +490,36 @@ export default function my_projects_page() {
 
           {pendingMobilePdf && (
             <PdfRenderBridge
+              key={pendingMobilePdf.floors?.[0]?.floor_plan_pdf ?? pendingMobilePdf.asset?.uri}
               pdfBase64={pendingMobilePdf.base64}
               baseName={pendingMobilePdf.baseName}
               onComplete={(renderedSheets) => {
-                setProjects((prev) =>
-                  prev.map((proj) =>
-                    proj.id === activeProject.id
-                      ? { ...proj, sheets: [...proj.sheets, ...renderedSheets] }
-                      : proj
-                  )
-                );
-                setPendingMobilePdf(null);
-                setIsProcessingPdf(false);
+                void (async () => {
+                  try {
+                    const { asset, projectId, floors, remaining } = pendingMobilePdf;
+                    const savedFloors = floors ?? await savePdfFloors(projectId, asset!);
+                    const sheetsWithIds = renderedSheets.map((sheet) => {
+                      const floor = savedFloors.find((row) => row.page_number === sheet.sheetNumber);
+                      if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
+                      return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, asset?.name || 'PDF') };
+                    });
+                    setProjects((prev) => prev.map((proj) =>
+                      proj.id === projectId
+                        ? { ...proj, sheets: [...proj.sheets, ...sheetsWithIds] }
+                        : proj
+                    ));
+                    if (remaining?.length) {
+                      await queueMobileFloorPdf(projectId, remaining);
+                    } else {
+                      setPendingMobilePdf(null);
+                      setIsProcessingPdf(false);
+                    }
+                  } catch (error) {
+                    alert(error instanceof Error ? error.message : 'Could not save PDF.');
+                    setPendingMobilePdf(null);
+                    setIsProcessingPdf(false);
+                  }
+                })();
               }}
               onError={(errMsg) => {
                 alert('Could not render PDF pages: ' + errMsg);

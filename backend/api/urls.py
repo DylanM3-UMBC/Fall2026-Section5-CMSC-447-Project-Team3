@@ -11,4 +11,5 @@ urlpatterns = [
         views.active_project_by_name,
         name="active-project-by-name",
     ),
+    path("projects/<int:project_id>/floors", views.project_floors, name="project-floors"),
 ]

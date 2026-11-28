@@ -11,10 +11,16 @@ from django.views.decorators.http import require_http_methods
 from supabase import ClientOptions, create_client
 from supabase_auth.errors import AuthApiError
 
+from io import BytesIO
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+
+
 from .auth import require_supabase_user
 from .supabase_client import supabase, supabase_admin
 
 FRONTEND_LOGIN_URL = "http://localhost:8081/login"
+FILE_SIZE_LIMIT = 10 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -232,6 +238,7 @@ this is the method called to
 @require_supabase_user
 def projects(request):
     user_id = request.supabase_user.id
+    # print(f"POST Project | raw request: {request}")
 
     if request.method == "GET":
         try:
@@ -249,70 +256,136 @@ def projects(request):
                 status=500,
             )
 
-    # POST uses multipart form data, not JSON.
+    try:
+        data = json.loads(request.body)
+        # print(f"POST Project | data received: {data}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Invalid JSON."}, status=400)
+
+    if not isinstance(data, dict):
+        return JsonResponse({"error": "Expected a JSON object."}, status=400)
+
+    name = data.get("project_name")
+    description = data.get("project_desc", "")
+    if not isinstance(name, str) or not name.strip():
+        return JsonResponse(
+            {"error": "Project name is required."},
+            status=400,
+        )
+    if not isinstance(description, str):
+        return JsonResponse({"error": "Project description must be text."}, status=400)
+
+    try:
+        result = supabase_admin.table("project").insert({
+            "project_name": name.strip(),
+            "project_desc": description.strip(),
+            "created_by": user_id,
+            "modified_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "modified_by": user_id,
+            "is_active": True
+        }).execute()
+        # print(f"POST Project | response from database: {result}")
+
+    except Exception:
+        logger.exception("Could not create project")
+        return JsonResponse(
+            {"error": "Could not create project."},
+            status=500,
+        )
+    return JsonResponse({"project": result.data[0]}, status=201)
+
+
+# function to create and send back floor PDFs
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+@require_supabase_user
+def project_floors(request, project_id):
+    user_id = request.supabase_user.id
+
+    # making sure the project was created by the user - only users can edit their own projects
+    try:
+        project = (
+            supabase_admin.table("project")
+            .select("id")
+            .eq("id", project_id)
+            .eq("created_by", user_id)
+            .limit(1)
+            .execute()
+        )
+        if not project.data:
+            return JsonResponse({"error": "Project not found."}, status=404)
+    except Exception:
+        logger.exception("Could not check project ownership")
+        return JsonResponse({"error": "Could not load project."}, status=500)
+
+    if request.method == "GET":
+        try:
+            floors = (
+                supabase_admin.table("floor")
+                .select("*")
+                .eq("project_id", project_id)
+                .order("floor_id")
+                .execute()
+            )
+            return JsonResponse({"floors": floors.data})
+        except Exception:
+            logger.exception("Could not load floors")
+            return JsonResponse({"error": "Could not load floors."}, status=500)
+
     pdf = request.FILES.get("pdf")
-    name = request.POST.get("project_name", "").strip()
-    description = request.POST.get("project_desc", "").strip()
-
-    if not name or pdf is None:
-        return JsonResponse(
-            {"error": "Project name and PDF are required."},
-            status=400,
-        )
-
-    if not pdf.name.lower().endswith(".pdf"):
+    if pdf is None or not pdf.name.lower().endswith(".pdf"):
         return JsonResponse({"error": "Choose a PDF file."}, status=400)
-
-    if pdf.size > 10 * 1024 * 1024:
-        return JsonResponse(
-            {"error": "PDF must be 10 MB or smaller."},
-            status=400,
-        )
+    if pdf.size > FILE_SIZE_LIMIT:
+        return JsonResponse({"error": "PDF must be 10 MB or smaller."}, status=400)
 
     contents = pdf.read()
     if not contents.startswith(b"%PDF-"):
         return JsonResponse({"error": "Invalid PDF file."}, status=400)
 
-    path = f"{user_id}/{uuid4()}.pdf"
+    try:
+        reader = PdfReader(BytesIO(contents))
+        if reader.is_encrypted:
+            return JsonResponse({"error": "Password-protected PDFs are not supported."}, status=400)
+        page_count = len(reader.pages)
+        if page_count == 0:
+            return JsonResponse({"error": "PDF has no pages."}, status=400)
+    except (PdfReadError, ValueError):
+        return JsonResponse({"error": "Could not read PDF."}, status=400)
+
+    path = f"{user_id}/{project_id}/{uuid4()}.pdf"
+    bucket = supabase_admin.storage.from_(os.environ["SUPABASE_PDF_BUCKET"])
     uploaded = False
 
     try:
-        bucket = supabase_admin.storage.from_(
-            os.environ["SUPABASE_PDF_BUCKET"]
-        )
-
         bucket.upload(
             path=path,
             file=contents,
             file_options={"content-type": "application/pdf"},
         )
         uploaded = True
-
         pdf_url = bucket.get_public_url(path)
 
-        result = supabase_admin.table("project").insert({
-            "project_name": name,
-            "project_desc": description,
-            "pdf_url": pdf_url,
-            "created_by": user_id,
-            "modified_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "modified_by": user_id,
-            "is_active": True
-        }).execute()
+        rows = [
+            {
+                "project_id": project_id,
+                "floor_plan_pdf": pdf_url,
+                "page_number": page_number,
+                "pdf_name": pdf.name,
+                "modified_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "modified_by": user_id,
+                "created_by": user_id,
+                "is_active": True
+            }
+            for page_number in range(1, page_count + 1)
+        ]
+        result = supabase_admin.table("floor").insert(rows).execute()
+        return JsonResponse({"floors": result.data}, status=201)
 
     except Exception:
-        logger.exception("Could not create project")
-
-        # Avoid leaving an unused PDF if the database insert fails.
+        logger.exception("Could not save floors")
         if uploaded:
             try:
                 bucket.remove([path])
             except Exception:
                 logger.exception("Could not remove unused PDF")
-
-        return JsonResponse(
-            {"error": "Could not create project."},
-            status=500,
-        )
-
-    return JsonResponse({"project": result.data[0]}, status=201)
+        return JsonResponse({"error": "Could not save floors."}, status=500)
