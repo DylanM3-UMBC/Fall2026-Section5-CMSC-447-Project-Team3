@@ -47,7 +47,7 @@ export default function ProfileMenu() {
         style={styles.iconButton}
         onPress={() => { setError(""); setOpen(true); }}
       >
-        <Ionicons name="person-circle-outline" size={32} color="#fdb515" />
+        <Text style={{color: '#FFFFFF', fontSize: 16, fontWeight: '500',}}>Settings</Text>
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -85,7 +85,7 @@ export default function ProfileMenu() {
 }
 
 const styles = StyleSheet.create({
-  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  iconButton: { justifyContent: 'center', alignItems: 'center', position: 'relative', },
   overlay: { flex: 1, alignItems: "flex-end", backgroundColor: "rgba(0,0,0,0.2)" },
   menu: { width: 280, maxWidth: "90%", marginRight: 16, padding: 20, backgroundColor: "white", borderRadius: 12, elevation: 8, boxShadow: "0 4px 20px rgba(0,0,0,0.18)" },
   menuHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
