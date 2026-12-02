@@ -1,10 +1,10 @@
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
-import ProfileMenu from "../../../components/ProfileMenu";
-import { useRouter } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { showImagePicker } from '../../../components/imageProfilePicker';
+import ProfileMenu from "../../../components/ProfileMenu";
 import WeeklyTaskChart from '../../../components/weeklyTaskChart';
 
 interface DashboardStyles {
@@ -32,7 +32,8 @@ interface DashboardStyles {
   placeholderImage: ViewStyle;  
   editBadge: ViewStyle;
   chartCardContainer: ViewStyle;
-
+  navLinks: ViewStyle;
+  navItem: ViewStyle;
 
   navLogo: ImageStyle;
   profileBannerImage: ImageStyle
@@ -50,6 +51,7 @@ interface DashboardStyles {
   createProjectText: TextStyle;
   placeholderText: TextStyle;
   editText: TextStyle;
+  navText: TextStyle;
 }
 
 const myWeeklyTasks = [
@@ -61,6 +63,13 @@ const myWeeklyTasks = [
   { day: 'Sat', tasks: 0 },
   { day: 'Sun', tasks: 0 },
 ];
+
+const NAV_ITEMS = [
+  { label: 'Profile', route: '/my_profile' },
+  { label: 'My Projects', route: '/my_projects_page' },
+  { label: 'Task Summary Reports', route: '/my_task_summary' },
+] as const;
+
 const SIDEBAR_DATA = [
   { title: 'UMBC Campus', icon: '🎓' },
   { title: 'Security', icon: '🛡️' },
@@ -124,7 +133,21 @@ export default function Index() {
                   source={require("../../../assets/images/myumbclogo.png")} 
                   style={styles.navLogo} 
                 />
-                <View style={{ marginLeft: "auto" }}><ProfileMenu /></View>
+
+
+                <View style={styles.navLinks}>
+                  {NAV_ITEMS.map((item) => (
+                    <Link key={item.label} href={item.route} asChild>
+                      <TouchableOpacity>
+                        <Text style={styles.navText}>{item.label}</Text>
+                      </TouchableOpacity>
+                    </Link>
+                  ))}
+                  <View style={styles.navItem}>
+                    <ProfileMenu />
+                  </View>
+                </View>
+                
               </View>
             </View>
           </View>
@@ -510,6 +533,22 @@ const createStyles = (width: number): DashboardStyles => {
       borderWidth: 1,
       borderRadius: 3,
       boxShadow: '0px 1px 2px rgba(0, 0, 0, 0.3)',
+    },
+    navLinks: {
+      position: 'absolute',
+      right: "40%",
+      flexDirection: 'row',
+      gap: 40,
+      alignItems: 'center',
+    },
+    navText: {
+      color: '#FFFFFF',
+      fontSize: 16,
+      fontWeight: '500',
+    },
+    navItem: {
+      justifyContent: 'center',
+      alignItems: 'center',
     },
   });
 };

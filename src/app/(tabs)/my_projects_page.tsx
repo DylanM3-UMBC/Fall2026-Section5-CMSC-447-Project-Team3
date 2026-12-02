@@ -479,7 +479,7 @@ export default function my_projects_page() {
                 onPress={handleExportProjectPdf}
                 disabled={isSplitting}
               >
-                <Text style={styles.uploadBtnText}>Generate Task Report</Text>
+                <Text style={[styles.uploadBtnText, { color: '#FDB515' }]}>Generate Task Report</Text>
               </TouchableOpacity>
             )}
 
@@ -991,17 +991,17 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   uploadBtn: {
-    backgroundColor: '#0066CC',
+    backgroundColor: '#FDB515', //#0066CC
     paddingVertical: 10,
     paddingHorizontal: 18,
     borderRadius: 6,
   },
   uploadBtnText: {
-    color: '#FFF',
-    fontWeight: '600',
+    color: '#000',
+    fontWeight: 'bold',
     fontSize: 13,
   },
-  exportBtn: { backgroundColor: '#2E7D32' },
+  exportBtn: { backgroundColor: '#000000'}, //'#2E7D32'
   progressBox: {
     flexDirection: 'row',
     alignItems: 'center',
