@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { useEffect, useState } from 'react';
 import {
     Alert,
     Platform,
@@ -10,236 +11,276 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { useUser } from '../../../hooks/useUser';
 
 export default function ProfileScreen() {
-  // Profile Details State
-  const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
-  const [campusId, setCampusId] = useState('AB12345');
-  const [major, setMajor] = useState('');
-  const [bio, setBio] = useState('');
+    // Template for the profile screen with sections for profile settings, contact information, password change, and account preferences.
+    // Profile Details State
+    const { user, name } = useUser();
+    const [fullName, setFullName] = useState('');
+    const [username, setUsername] = useState('');
+    const [campusId, setCampusId] = useState('AB12345');
+    const [major, setMajor] = useState('');
+    const [bio, setBio] = useState('');
 
-  // Contact Info State
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+    // Contact Info State
+    const [email, setEmail] = useState('');
+    const [phone, setPhone] = useState('');
 
-  // Password Change State
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-
-  // Account Preferences State
-  const [emailNotifications, setEmailNotifications] = useState(true);
-  const [taskReminders, setTaskReminders] = useState(true);
-  const [publicProfile, setPublicProfile] = useState(false);
-
-  const handleSaveProfile = () => {
-    if (!username.trim()) {
-      Alert.alert('Missing Username', 'Please enter a valid username.');
-      return;
+    useEffect(() => {
+    if (name && name !== 'Your account') {
+        setFullName(name);
     }
-    Alert.alert('Saved', 'Your profile and contact information have been updated.');
-  };
-
-  const handleChangePassword = () => {
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert('Missing Fields', 'Please fill out all password fields.');
-      return;
+    if (user?.email) {
+        setEmail(user.email);
     }
-    if (newPassword !== confirmPassword) {
-      Alert.alert('Mismatch', 'New password and confirmation do not match.');
-      return;
+    if (user?.user_metadata) {
+        setUsername(user.user_metadata.username || '');
+        setMajor(user.user_metadata.major || '');
+        setBio(user.user_metadata.bio || '');
+        setPhone(user.user_metadata.phone || '');
     }
-    if (newPassword.length < 8) {
-      Alert.alert('Weak Password', 'Password must be at least 8 characters long.');
-      return;
-    }
+}, [user, name]);
 
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    Alert.alert('Success', 'Your password has been updated.');
-  };
+    // Password Change State
+    const [currentPassword, setCurrentPassword] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
 
-  return (
+    // Account Preferences State
+    const [emailNotifications, setEmailNotifications] = useState(true);
+    const [taskReminders, setTaskReminders] = useState(true);
+    const [publicProfile, setPublicProfile] = useState(false);
+
+    const handleSaveProfile = async () => {
+        if (!username.trim()) {
+            Alert.alert('Missing Username', 'Please enter a valid username.');
+            return;
+        }
+
+        // Split fullName back into first_name and last_name so index.tsx stays in sync
+        const nameParts = fullName.trim().split(' ');
+        const firstName = nameParts[0] || '';
+        const lastName = nameParts.slice(1).join(' ') || '';
+
+        const { error } = await supabase.auth.updateUser({
+            data: {
+            first_name: firstName,
+            last_name: lastName,
+            username: username.trim(),
+            major: major.trim(),
+            bio: bio.trim(),
+            phone: phone.trim(),
+            },
+        });
+
+        if (error) {
+            Alert.alert('Error', error.message);
+        } else {
+            Alert.alert('Saved', 'Your profile and contact information have been updated.');
+        }
+    };
+
+
+    const handleChangePassword = () => {
+        if (!currentPassword || !newPassword || !confirmPassword) {
+            Alert.alert('Missing Fields', 'Please fill out all password fields.');
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            Alert.alert('Mismatch', 'New password and confirmation do not match.');
+            return;
+        }
+        if (newPassword.length < 8) {
+            Alert.alert('Weak Password', 'Password must be at least 8 characters long.');
+            return;
+        }
+
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        Alert.alert('Success', 'Your password has been updated.');
+    };
+
+    return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Page Header */}
-      <View style={styles.headerBanner}>
+        {/* Page Header */}
+        <View style={styles.headerBanner}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
+            <Text style={styles.avatarText}>
             {fullName
-              .split(' ')
-              .map((n) => n[0])
-              .join('')
-              .toUpperCase()}
-          </Text>
+                .split(' ')
+                .map((n) => n[0])
+                .join('')
+                .toUpperCase()}
+            </Text>
         </View>
         <View>
-          <Text style={styles.headerTitle}>{fullName}</Text>
-          <Text style={styles.headerUsername}>@{username || 'username'}</Text>
-          <Text style={styles.headerSubtitle}>Campus ID: {campusId}</Text>
+            <Text style={styles.headerTitle}>{fullName}</Text>
+            <Text style={styles.headerUsername}>@{username || 'username'}</Text>
+            <Text style={styles.headerSubtitle}>Campus ID: {campusId}</Text>
         </View>
-      </View>
+        </View>
 
-      {/* Section 1: Profile Settings */}
-      <View style={styles.card}>
+        {/* Section 1: Profile Settings */}
+        <View style={styles.card}>
         <Text style={styles.sectionTitle}>Profile Settings</Text>
 
         <Text style={styles.label}>Full Name</Text>
         <TextInput
-          style={styles.input}
-          value={fullName}
-          onChangeText={setFullName}
-          placeholder="Enter full name"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={fullName}
+            onChangeText={setFullName}
+            placeholder="Enter full name"
+            placeholderTextColor="#777"
         />
 
         <Text style={styles.label}>Username</Text>
         <TextInput
-          style={styles.input}
-          value={username}
-          onChangeText={(text) => setUsername(text.replace(/\s+/g, '').toLowerCase())}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="Enter username"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={username}
+            onChangeText={(text) => setUsername(text.replace(/\s+/g, '').toLowerCase())}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="Enter username"
+            placeholderTextColor="#777"
         />
 
         <Text style={styles.label}>Major / Department</Text>
         <TextInput
-          style={styles.input}
-          value={major}
-          onChangeText={setMajor}
-          placeholder="e.g., Information Systems"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={major}
+            onChangeText={setMajor}
+            placeholder="e.g., Information Systems"
+            placeholderTextColor="#777"
         />
 
         <Text style={styles.label}>Bio</Text>
         <TextInput
-          style={[styles.input, styles.textArea]}
-          value={bio}
-          onChangeText={setBio}
-          placeholder="Tell others about yourself"
-          placeholderTextColor="#777"
-          multiline
-          numberOfLines={3}
+            style={[styles.input, styles.textArea]}
+            value={bio}
+            onChangeText={setBio}
+            placeholder="Tell others about yourself"
+            placeholderTextColor="#777"
+            multiline
+            numberOfLines={3}
         />
-      </View>
+        </View>
 
-      {/* Section 2: Contact Information */}
-      <View style={styles.card}>
+        {/* Section 2: Contact Information */}
+        <View style={styles.card}>
         <Text style={styles.sectionTitle}>Contact Information</Text>
 
         <Text style={styles.label}>UMBC Email</Text>
         <TextInput
-          style={styles.input}
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          placeholder="username@umbc.edu"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            placeholder="username@umbc.edu"
+            placeholderTextColor="#777"
         />
 
         <Text style={styles.label}>Phone Number</Text>
         <TextInput
-          style={styles.input}
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-          placeholder="(410) 555-0199"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            placeholder="(410) 555-0199"
+            placeholderTextColor="#777"
         />
 
         <TouchableOpacity style={styles.primaryButton} onPress={handleSaveProfile}>
-          <Text style={styles.primaryButtonText}>Save Profile & Contact Info</Text>
+            <Text style={styles.primaryButtonText}>Save Profile & Contact Info</Text>
         </TouchableOpacity>
-      </View>
+        </View>
 
-      {/* Section 3: Change Password */}
-      <View style={styles.card}>
+        {/* Section 3: Change Password */}
+        <View style={styles.card}>
         <Text style={styles.sectionTitle}>Change Password</Text>
 
         <Text style={styles.label}>Current Password</Text>
         <TextInput
-          style={styles.input}
-          value={currentPassword}
-          onChangeText={setCurrentPassword}
-          secureTextEntry
-          placeholder="Enter current password"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            secureTextEntry
+            placeholder="Enter current password"
+            placeholderTextColor="#777"
         />
 
         <Text style={styles.label}>New Password</Text>
         <TextInput
-          style={styles.input}
-          value={newPassword}
-          onChangeText={setNewPassword}
-          secureTextEntry
-          placeholder="At least 8 characters"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={newPassword}
+            onChangeText={setNewPassword}
+            secureTextEntry
+            placeholder="At least 8 characters"
+            placeholderTextColor="#777"
         />
 
         <Text style={styles.label}>Confirm New Password</Text>
         <TextInput
-          style={styles.input}
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          secureTextEntry
-          placeholder="Re-enter new password"
-          placeholderTextColor="#777"
+            style={styles.input}
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            secureTextEntry
+            placeholder="Re-enter new password"
+            placeholderTextColor="#777"
         />
 
         <TouchableOpacity style={styles.secondaryButton} onPress={handleChangePassword}>
-          <Text style={styles.secondaryButtonText}>Update Password</Text>
+            <Text style={styles.secondaryButtonText}>Update Password</Text>
         </TouchableOpacity>
-      </View>
+        </View>
 
-      {/* Section 4: Account Preferences */}
-      <View style={styles.card}>
+        {/* Section 4: Account Preferences */}
+        <View style={styles.card}>
         <Text style={styles.sectionTitle}>Preferences</Text>
 
         <View style={styles.switchRow}>
-          <View style={styles.switchTextGroup}>
+            <View style={styles.switchTextGroup}>
             <Text style={styles.switchTitle}>Email Notifications</Text>
             <Text style={styles.switchSubtitle}>Receive updates on project changes</Text>
-          </View>
-          <Switch
+            </View>
+            <Switch
             value={emailNotifications}
             onValueChange={setEmailNotifications}
             trackColor={{ false: '#ccccccda', true: '#00cdb8e0' }}
             thumbColor="#009688"
-          />
+            />
         </View>
 
         <View style={styles.switchRow}>
-          <View style={styles.switchTextGroup}>
-            <Text style={styles.switchTitle}>Task Summary Reminders</Text>
+            <View style={styles.switchTextGroup}>
+            <Text style={styles.switchTitle}>Task Reminders</Text>
             <Text style={styles.switchSubtitle}>Weekly digest of pending tasks</Text>
-          </View>
-          <Switch
+            </View>
+            <Switch
             value={taskReminders}
             onValueChange={setTaskReminders}
             trackColor={{ false: '#ccccccda', true: '#00cdb8e0' }}
             thumbColor="#009688"
-          />
+            />
         </View>
 
         <View style={[styles.switchRow, { borderBottomWidth: 0 }]}>
-          <View style={styles.switchTextGroup}>
+            <View style={styles.switchTextGroup}>
             <Text style={styles.switchTitle}>Public Profile</Text>
             <Text style={styles.switchSubtitle}>Allow team members to view your bio</Text>
-          </View>
-          <Switch
+            </View>
+            <Switch
             value={publicProfile}
             onValueChange={setPublicProfile}
             trackColor={{ false: '#ccccccda', true: '#00cdb8e0' }}
             thumbColor="#009688"
-          />
+            />
         </View>
-      </View>
+        </View>
     </ScrollView>
-  );
+    );
 }
 
 const styles = StyleSheet.create({

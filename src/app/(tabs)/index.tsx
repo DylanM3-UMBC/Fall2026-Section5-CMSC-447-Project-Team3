@@ -1,11 +1,10 @@
-import { supabase } from "@/lib/supabase";
-import type { User } from "@supabase/supabase-js";
 import { Link, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { showImagePicker } from '../../../components/imageProfilePicker';
 import ProfileMenu from "../../../components/ProfileMenu";
 import WeeklyTaskChart from '../../../components/weeklyTaskChart';
+import { useUser } from '../../../hooks/useUser';
 
 interface DashboardStyles {
   screenContainer: ViewStyle;
@@ -78,18 +77,7 @@ const SIDEBAR_DATA = [
 ];
 
 export default function Index() {
-  const [user, setUser] = useState<User | null>(null);
-
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => setUser(session?.user ?? null),
-    );
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const name = [user?.user_metadata.first_name, user?.user_metadata.last_name]
-    .filter((part) => typeof part === "string" && part.trim())
-    .join(" ") || user?.email || "Your account";
+  const { user, name } = useUser();
 
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('Your Projects');
@@ -194,13 +182,6 @@ export default function Index() {
                 {/* LOWER LEFT: Project Feed Section */}
                 <View style={styles.leftProjectColumn}>
                   <Text style={styles.sectionTitleProjects}>My Projects</Text>
-                  <View>
-                    {/*Integration of the My Projects page*/}
-                    {/* The touch layer isolates strictly around the text boundaries */}
-                    <TouchableOpacity style={styles.createProjectButton}  onPress={() => router.push("/my_projects_page")}>
-                      <Text style={styles.createProjectText}>Go To My Projects</Text>
-                    </TouchableOpacity>
-                  </View>
                                    
                   <View style={styles.tabBar}>
                     <TouchableOpacity 
@@ -246,9 +227,8 @@ export default function Index() {
                     <TouchableOpacity style={styles.TaskSummaryButton} onPress={() => router.push("/my_task_summary")}>
                       <Text style={styles.TaskSummaryText}>0 Reports</Text>
                     </TouchableOpacity>
-                    
                   </View>
-                  {/* SECOND MODULE: Comments Groups underneath */}
+                  {/* SECOND MODULE: Notifications Groups underneath */}
                   <View style={styles.sidebarContainer}>
                     <Text style={styles.sectionTitle}>Recent</Text>
                     <View style={styles.scrollBoxWrapper}>
