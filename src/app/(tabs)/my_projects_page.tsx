@@ -486,7 +486,7 @@ export default function my_projects_page() {
             <TouchableOpacity
               style={styles.uploadBtn}
               onPress={handleUploadPdf}
-              disabled={isSplitting}
+              disabled={isSplitting || isProcessingPdf}
             >
               <Text style={styles.uploadBtnText}>+ Upload PDF</Text>
             </TouchableOpacity>
@@ -494,18 +494,36 @@ export default function my_projects_page() {
 
           {pendingMobilePdf && (
             <PdfRenderBridge
+              key={pendingMobilePdf.floors?.[0]?.floor_plan_pdf ?? pendingMobilePdf.asset?.uri}
               pdfBase64={pendingMobilePdf.base64}
               baseName={pendingMobilePdf.baseName}
               onComplete={(renderedSheets) => {
-                setProjects((prev) =>
-                  prev.map((proj) =>
-                    proj.id === activeProject.id
-                      ? { ...proj, sheets: [...proj.sheets, ...renderedSheets] }
-                      : proj
-                  )
-                );
-                setPendingMobilePdf(null);
-                setIsProcessingPdf(false);
+                void (async () => {
+                  try {
+                    const { asset, projectId, floors, remaining } = pendingMobilePdf;
+                    const savedFloors = floors ?? await savePdfFloors(projectId, asset!);
+                    const sheetsWithIds = renderedSheets.map((sheet) => {
+                      const floor = savedFloors.find((row) => row.page_number === sheet.sheetNumber);
+                      if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
+                      return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, asset?.name || 'PDF') };
+                    });
+                    setProjects((prev) => prev.map((proj) =>
+                      proj.id === projectId
+                        ? { ...proj, sheets: [...proj.sheets, ...sheetsWithIds] }
+                        : proj
+                    ));
+                    if (remaining?.length) {
+                      await queueMobileFloorPdf(projectId, remaining);
+                    } else {
+                      setPendingMobilePdf(null);
+                      setIsProcessingPdf(false);
+                    }
+                  } catch (error) {
+                    alert(error instanceof Error ? error.message : 'Could not save PDF.');
+                    setPendingMobilePdf(null);
+                    setIsProcessingPdf(false);
+                  }
+                })();
               }}
               onError={(errMsg) => {
                 alert('Could not render PDF pages: ' + errMsg);
