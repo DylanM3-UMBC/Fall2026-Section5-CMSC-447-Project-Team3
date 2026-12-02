@@ -1,13 +1,13 @@
-import * as DocumentPicker from 'expo-document-picker';
 import type { DocumentPickerAsset } from 'expo-document-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Image,
   Modal,
   Platform,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -20,7 +20,7 @@ import PdfRenderBridge from '../../../components/project_ant_src/pdfRenderBridge
 import { splitPdfIntoSheets } from '../../../components/project_ant_src/pdfSplitter';
 import SheetEditor from '../../../components/project_ant_src/SheetEditor';
 import { Project, SheetFile, Stroke, TaskPin } from '../../../components/project_ant_src/types';
-import { authenticatedFetch } from '../../lib/api'
+import { authenticatedFetch } from '../../lib/api';
 import { MAX_FILE_SIZE } from '../../lib/supabase';
 
 type SavedFloor = {
@@ -70,6 +70,7 @@ export default function my_projects_page() {
   const [showPreview, setShowPreview] = useState(false);
   const [targetIdVar, setTargetIdVar] = useState<string>(" ");
   const [targetIDTitleVar, setTargetIDTitleVar] = useState<string>(" ");
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Level 1 State: List of all projects
   const [projects, setProjects] = useState<Project[]>(Array.of());
@@ -96,6 +97,9 @@ export default function my_projects_page() {
 
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
   const activeSheet = activeProject?.sheets.find((s) => s.id === activeSheetId) || null;
+  const filteredProjects = projects.filter((p) =>
+    p.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  );
 
   const queueMobileFloorPdf = async (projectId: string, groups: SavedFloor[][]) => {
     const [floors, ...remaining] = groups;
@@ -482,7 +486,7 @@ export default function my_projects_page() {
             <TouchableOpacity
               style={styles.uploadBtn}
               onPress={handleUploadPdf}
-              disabled={isSplitting || isProcessingPdf}
+              disabled={isSplitting}
             >
               <Text style={styles.uploadBtnText}>+ Upload PDF</Text>
             </TouchableOpacity>
@@ -490,36 +494,18 @@ export default function my_projects_page() {
 
           {pendingMobilePdf && (
             <PdfRenderBridge
-              key={pendingMobilePdf.floors?.[0]?.floor_plan_pdf ?? pendingMobilePdf.asset?.uri}
               pdfBase64={pendingMobilePdf.base64}
               baseName={pendingMobilePdf.baseName}
               onComplete={(renderedSheets) => {
-                void (async () => {
-                  try {
-                    const { asset, projectId, floors, remaining } = pendingMobilePdf;
-                    const savedFloors = floors ?? await savePdfFloors(projectId, asset!);
-                    const sheetsWithIds = renderedSheets.map((sheet) => {
-                      const floor = savedFloors.find((row) => row.page_number === sheet.sheetNumber);
-                      if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
-                      return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, asset?.name || 'PDF') };
-                    });
-                    setProjects((prev) => prev.map((proj) =>
-                      proj.id === projectId
-                        ? { ...proj, sheets: [...proj.sheets, ...sheetsWithIds] }
-                        : proj
-                    ));
-                    if (remaining?.length) {
-                      await queueMobileFloorPdf(projectId, remaining);
-                    } else {
-                      setPendingMobilePdf(null);
-                      setIsProcessingPdf(false);
-                    }
-                  } catch (error) {
-                    alert(error instanceof Error ? error.message : 'Could not save PDF.');
-                    setPendingMobilePdf(null);
-                    setIsProcessingPdf(false);
-                  }
-                })();
+                setProjects((prev) =>
+                  prev.map((proj) =>
+                    proj.id === activeProject.id
+                      ? { ...proj, sheets: [...proj.sheets, ...renderedSheets] }
+                      : proj
+                  )
+                );
+                setPendingMobilePdf(null);
+                setIsProcessingPdf(false);
               }}
               onError={(errMsg) => {
                 alert('Could not render PDF pages: ' + errMsg);
@@ -537,80 +523,84 @@ export default function my_projects_page() {
           </View>
         )}
 
-        <FlatList
-          data={activeProject.sheets}
-          numColumns={3}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.grid}
-          ListEmptyComponent={
+        <ScrollView
+          style={styles.mainScroll}
+          contentContainerStyle={styles.sheetsScrollContent}
+          showsVerticalScrollIndicator={true}
+          persistentScrollbar={true}
+        >
+          {activeProject.sheets.length === 0 ? (
             !isSplitting ? (
               <Text style={styles.emptyText}>
                 Click "+ Upload PDF" to add blueprint sheets to "{activeProject.name}".
               </Text>
-            ) : undefined
-          }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <TouchableOpacity
-                onPress={() => setActiveSheetId(item.id)}
-              >
-                <Image source={{ uri: item.thumbnailUri }} style={styles.thumbnail} />
-                <Text style={styles.cardTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text style={styles.cardSub}>
-                  {item.strokes.length > 0 || (item.pins?.length || 0) > 0
-                    ? `${item.strokes.length} markup(s) • ${item.pins?.length || 0} task(s)`
-                    : 'Tap to annotate'}
-                </Text>
-
-                <View style={styles.cardActions}>
+            ) : null
+          ) : (
+            <View style={styles.sheetsGrid}>
+              {activeProject.sheets.map((item) => (
+                <View key={item.id} style={styles.card}>
                   <TouchableOpacity
-                    style={styles.deleteCardBtn}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      setTargetIdVar(item.id);
-                      setTargetIDTitleVar(item.title);
-                      setShowPreview(true);
-                    }}
+                    onPress={() => setActiveSheetId(item.id)}
                   >
-                    <Text style={styles.deleteCardBtnText}>Delete Sheet</Text>
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-
-              <Modal visible={showPreview} transparent animationType="fade">
-                <View style={styles.modalContainer}>
-                  <View style={styles.modalContent}>
-                    <Text style={styles.modalTitleTwo}>Delete Sheets</Text>
-                    <Text style={styles.descriptionInput}>
-                      Are you sure you want to delete "{targetIDTitleVar?.length > 60 ? `${targetIDTitleVar.slice(0, 60)}...` : targetIDTitleVar}" and all its annotations?
+                    <Image source={{ uri: item.thumbnailUri }} style={styles.thumbnail} />
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      {item.title}
                     </Text>
-                    <View style={styles.modalButtonsTwo}>
-                      <TouchableOpacity 
-                        style={[styles.modalButton, styles.cancelButton]}
-                        onPress={() => {
-                        setShowPreview(false);
+                    <Text style={styles.cardSub}>
+                      {item.strokes.length > 0 || (item.pins?.length || 0) > 0
+                        ? `${item.strokes.length} markup(s) • ${item.pins?.length || 0} task(s)`
+                        : 'Tap to annotate'}
+                    </Text>
+
+                    <View style={styles.cardActions}>
+                      <TouchableOpacity
+                        style={styles.deleteCardBtn}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          setTargetIdVar(item.id);
+                          setTargetIDTitleVar(item.title);
+                          setShowPreview(true);
                         }}
                       >
-                        <Text style={styles.cancelButtonText}>Cancel</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity 
-                        style={[styles.modalButton, styles.DeleteButton]}
-                        onPress={() => {
-                        handleDeleteSheet(targetIdVar, targetIDTitleVar);
-                        setShowPreview(false);
-                        }}
-                      >
-                        <Text style={styles.DeleteButtonText}>Delete</Text>
+                        <Text style={styles.deleteCardBtnText}>Delete Sheet</Text>
                       </TouchableOpacity>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 </View>
-              </Modal>
+              ))}
             </View>
           )}
-        />
+        </ScrollView>
+
+        <Modal visible={showPreview} transparent animationType="fade">
+          <View style={styles.modalContainer}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitleTwo}>Delete Sheets</Text>
+              <Text style={styles.descriptionInput}>
+                Are you sure you want to delete "{targetIDTitleVar?.length > 60 ? `${targetIDTitleVar.slice(0, 60)}...` : targetIDTitleVar}" and all its annotations?
+              </Text>
+              <View style={styles.modalButtonsTwo}>
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.cancelButton]}
+                  onPress={() => {
+                  setShowPreview(false);
+                  }}
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.DeleteButton]}
+                  onPress={() => {
+                  handleDeleteSheet(targetIdVar, targetIDTitleVar);
+                  setShowPreview(false);
+                  }}
+                >
+                  <Text style={styles.DeleteButtonText}>Delete</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </View>
     );
   }
@@ -619,126 +609,170 @@ export default function my_projects_page() {
   // LEVEL 1: PROJECTS DASHBOARD (Create & Select Project Boxes)
   // =========================================================================
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Projects ({projects.length})</Text>
-          <Text style={styles.subtitle}>
-            Select a project workspace or create a new one
-          </Text>
+    <View style={styles.dashboardContainer}>
+      <ScrollView
+        style={styles.mainScroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={true}
+        persistentScrollbar={true}
+      >
+        <View style={styles.dashboardHeader}>
+          <View style={styles.dashboardHeaderInner}>
+            <View>
+              <Text style={styles.title}>Projects ({projects.length})</Text>
+              <Text style={styles.subtitle}>
+                Select a project workspace or create a new one
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.uploadBtn}
+              onPress={() => {
+                setNewProjectName('');
+                setIsNewProjectModalOpen(true);
+              }}
+            >
+              <Text style={styles.uploadBtnText}>+ New Project</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        {/* Full-Width Banner with Centered Search Bar */}
+        <View style={styles.profilebannerBox}>
+          <Image
+            source={require('../../../assets/images/Spring_Campus16.png')}
+            style={styles.profileBannerImage}
+          />
+          <View style={styles.bannerOverlay}>
+            <View style={styles.bannerSearchContainer}>
+              <Text style={styles.bannerSearchIcon}>🔍</Text>
+              <TextInput
+                style={styles.bannerSearchInput}
+                placeholder="Search projects..."
+                placeholderTextColor="#6C757D"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Text style={styles.bannerClearText}>✕</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.uploadBtn}
-          onPress={() => {
-            setNewProjectName('');
-            setIsNewProjectModalOpen(true);
-          }}
-        >
-          <Text style={styles.uploadBtnText}>+ New Project</Text>
-        </TouchableOpacity>
-      </View>
+        {/* Centered & Compact Content Container */}
+        <View style={styles.centeredSection}>
+          <Text style={styles.sectionHeading}>Your Projects</Text>
 
-      <FlatList
-        data={projects}
-        numColumns={3}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.grid}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>
-            No projects yet. Click "+ New Project" to create your first workspace!
-          </Text>
-        }
-        renderItem={({ item }) => {
-          const totalTasks = item.sheets.reduce(
-            (sum, s) => sum + (s.pins?.length || 0),
-            0
-          );
-          const coverThumbnail = item.sheets.at(0)?.thumbnailUri;
+          {projects.length === 0 ? (
+            <Text style={styles.emptyText}>
+              No projects yet. Click "+ New Project" to create your first workspace!
+            </Text>
+          ) : filteredProjects.length === 0 ? (
+            <Text style={styles.emptyText}>
+              No projects match "{searchQuery}".
+            </Text>
+          ) : (
+            <View style={styles.projectsGrid}>
+              {filteredProjects.map((item) => {
+                const totalTasks = item.sheets.reduce(
+                  (sum, s) => sum + (s.pins?.length || 0),
+                  0
+                );
+                const coverThumbnail = item.sheets.at(0)?.thumbnailUri;
 
-          return (
-            <View style={styles.projectCard}>
-              <TouchableOpacity
-                onPress={() => setActiveProjectId(item.id)}
-              >
-                {coverThumbnail ? (
-                  <Image
-                    source={{ uri: coverThumbnail }}
-                    style={styles.projectCover}
-                  />
-                ) : (
-                  <View style={styles.projectPlaceholder}>
-                    <Text style={styles.projectPlaceholderIcon}>📁</Text>
-                    <Text style={styles.projectPlaceholderText}>Empty Project</Text>
-                  </View>
-                )}
+                return (
+                  <View key={item.id} style={styles.projectCard}>
+                    <TouchableOpacity onPress={() => setActiveProjectId(item.id)}>
+                      {coverThumbnail ? (
+                        <Image
+                          source={{ uri: coverThumbnail }}
+                          style={styles.projectCover}
+                        />
+                      ) : (
+                        <View style={styles.projectPlaceholder}>
+                          <Text style={styles.projectPlaceholderIcon}>📁</Text>
+                          <Text style={styles.projectPlaceholderText}>
+                            Empty Project
+                          </Text>
+                        </View>
+                      )}
 
-                <Text style={styles.projectTitle} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={styles.projectMeta}>
-                  {item.sheets.length} sheet(s) • {totalTasks} task(s)
-                </Text>
-                <Text style={styles.projectDate}>Created {item.createdAt}</Text>
-
-                <View style={styles.cardActions}>
-                  <TouchableOpacity
-                    style={styles.shareCardBtn}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      handleShareProject(item);
-                    }}
-                  >
-                    <Text style={styles.shareCardBtnText}>Share</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.deleteCardBtn}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      setTargetIdVar(item.id);
-                      setTargetIDTitleVar(item.name);
-                      setShowPreview(true);
-                    }}
-                  >
-                    <Text style={styles.deleteCardBtnText}>Delete</Text>
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-
-              <Modal visible={showPreview} transparent animationType="fade">
-                <View style={styles.modalContainer}>
-                  <View style={styles.modalContent}>
-                      <Text style={styles.modalTitleTwo}>Delete Project</Text>
-                      <Text style={styles.descriptionInput}>
-                        Are you sure you want to delete "{targetIDTitleVar?.length > 60 ? `${targetIDTitleVar.slice(0, 60)}...` : targetIDTitleVar}" and all its sheets?
+                      <Text style={styles.projectTitle} numberOfLines={1}>
+                        {item.name}
                       </Text>
-                      <View style={styles.modalButtonsTwo}>
-                        <TouchableOpacity 
-                          style={[styles.modalButton, styles.cancelButton]}
-                          onPress={() => {
-                          setShowPreview(false);
+                      <Text style={styles.projectMeta}>
+                        {item.sheets.length} sheet(s) • {totalTasks} task(s)
+                      </Text>
+                      <Text style={styles.projectDate}>
+                        Created {item.createdAt}
+                      </Text>
+
+                      <View style={styles.cardActions}>
+                        <TouchableOpacity
+                          style={styles.shareCardBtn}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            handleShareProject(item);
                           }}
                         >
-                          <Text style={styles.cancelButtonText}>Cancel</Text>
+                          <Text style={styles.shareCardBtnText}>Share</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity 
-                          style={[styles.modalButton, styles.DeleteButton]}
-                          onPress={() => {
-                          handleDeleteProject(targetIdVar, targetIDTitleVar);
-                          setShowPreview(false);
+
+                        <TouchableOpacity
+                          style={styles.deleteCardBtn}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            setTargetIdVar(item.id);
+                            setTargetIDTitleVar(item.name);
+                            setShowPreview(true);
                           }}
                         >
-                          <Text style={styles.DeleteButtonText}>Delete</Text>
+                          <Text style={styles.deleteCardBtnText}>Delete</Text>
                         </TouchableOpacity>
                       </View>
+                    </TouchableOpacity>
                   </View>
-                </View>
-              </Modal>
+                );
+              })}
             </View>
-          );
-        }}
-      />
+          )}
+        </View>
+      </ScrollView>
+
+      {/* Delete Project Confirmation Modal */}
+      <Modal visible={showPreview} transparent animationType="fade">
+        <View style={styles.modalContainer}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitleTwo}>Delete Project</Text>
+            <Text style={styles.descriptionInput}>
+              Are you sure you want to delete "
+              {targetIDTitleVar?.length > 60
+                ? `${targetIDTitleVar.slice(0, 60)}...`
+                : targetIDTitleVar}
+              " and all its sheets?
+            </Text>
+            <View style={styles.modalButtonsTwo}>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.cancelButton]}
+                onPress={() => setShowPreview(false)}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.DeleteButton]}
+                onPress={() => {
+                  handleDeleteProject(targetIdVar, targetIDTitleVar);
+                  setShowPreview(false);
+                }}
+              >
+                <Text style={styles.DeleteButtonText}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* New Project Modal */}
       <Modal
@@ -781,6 +815,134 @@ export default function my_projects_page() {
 }
 
 const styles = StyleSheet.create({
+  dashboardContainer: {
+    flex: 1,
+    backgroundColor: '#F4F6F8',
+  },
+  dashboardHeader: {
+    width: '100%',
+    backgroundColor: 'transparent',
+    paddingVertical: 12,
+  },
+  dashboardHeaderInner: {
+    width: '100%',
+    maxWidth: 1000,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    bottom: 3
+  },
+  mainScroll: {
+    flex: 1,
+    width: '100%',
+  },
+  scrollContent: {
+    paddingBottom: 60,
+  },
+  sheetsScrollContent: {
+    paddingBottom: 60,
+  },
+  sheetsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+  profilebannerBox: {
+    width: '100%',
+    aspectRatio: 3.5,
+    overflow: 'hidden',
+    marginBottom: 20,
+  },
+  profileBannerImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  bannerOverlay: {
+    width: '100%',
+    top: 280,
+    right: 10,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bannerSearchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    width: '100%',
+    maxWidth: 460,
+    height: 48,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#E5E8EB',
+  },
+  bannerSearchIcon: {
+    fontSize: 16,
+    marginRight: 10,
+    color: '#6C757D',
+  },
+  bannerSearchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#1A1F24',
+    height: '100%',
+  },
+  bannerClearText: {
+    fontSize: 14,
+    color: '#868E96',
+    paddingLeft: 8,
+    fontWeight: '700',
+  },
+  centeredSection: {
+    width: '100%',
+    maxWidth: 1425,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 30,
+    marginTop: 20,
+    marginHorizontal: 50,
+    
+    backgroundColor: "transparent",
+    borderColor: "#d7d9dd",
+    borderStyle: "solid",
+    borderWidth: 1,
+    borderRadius: 3,
+
+    boxShadow: '0px 1px 2px rgba(0, 0, 0, 0.3)',
+    elevation: 2,      
+    
+    flexShrink: 0,
+    flexGrow: 0,
+    minHeight: 500,
+    minWidth: 700,
+  },
+  sectionHeading: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#1A1F24',
+    marginBottom: 16,
+  },
+  projectsGrid: {
+    marginLeft: '8%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
   container: { flex: 1, backgroundColor: '#F4F6F8', padding: 24 },
   header: {
     flexDirection: 'row',
@@ -799,16 +961,29 @@ const styles = StyleSheet.create({
     borderColor: '#CED4DA',
   },
   backBtnText: { color: '#212529', fontWeight: '700', fontSize: 14 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1A1F24' },
-  subtitle: { fontSize: 13, color: '#6C757D', marginTop: 2 },
+
+  title: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1A1F24',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#6C757D',
+    marginTop: 1,
+  },
   uploadBtn: {
     backgroundColor: '#0066CC',
     paddingVertical: 10,
     paddingHorizontal: 18,
-    borderRadius: 8,
+    borderRadius: 6,
+  },
+  uploadBtnText: {
+    color: '#FFF',
+    fontWeight: '600',
+    fontSize: 13,
   },
   exportBtn: { backgroundColor: '#2E7D32' },
-  uploadBtnText: { color: '#FFF', fontWeight: '600', fontSize: 15 },
   progressBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -819,12 +994,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   progressText: { color: '#004C99', fontWeight: '600' },
-  grid: { gap: 16 },
-  emptyText: { textAlign: 'center', color: '#6C757D', marginTop: 80, fontSize: 16 },
+  grid: { 
+    gap: 16 
+  },
+  emptyText: { textAlign: 'center', color: '#6C757D', marginTop: 180, fontSize: 16 },
+  sheetContainer: {flex: 1, maxWidth: 1000,},
   card: {
-    flex: 1,
-    maxWidth: 260,
-    margin: 8,
+    width: 240,
+    flexGrow: 1,
+    maxWidth: 300,
     backgroundColor: '#FFF',
     borderRadius: 10,
     padding: 12,
@@ -842,50 +1020,48 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 14, fontWeight: '700', color: '#1A1F24' },
   cardSub: { fontSize: 12, color: '#0066CC', marginTop: 4 },
   projectCard: {
-    flex: 1,
-    maxWidth: 280,
-    margin: 8,
+    width: 220,
     backgroundColor: '#FFF',
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 10,
+    padding: 12,
     borderWidth: 1,
-    borderColor: '#DDE2E7',
+    borderColor: '#E5E8EB',
   },
   projectCover: {
     width: '100%',
-    height: 160,
+    height: 110,
     resizeMode: 'contain',
     backgroundColor: '#EAECEF',
-    borderRadius: 8,
-    marginBottom: 12,
+    borderRadius: 6,
+    marginBottom: 10,
   },
   projectPlaceholder: {
     width: '100%',
-    height: 160,
+    height: 110,
     backgroundColor: '#F1F3F5',
-    borderRadius: 8,
-    marginBottom: 12,
+    borderRadius: 6,
+    marginBottom: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
-  projectPlaceholderIcon: { fontSize: 32 },
-  projectPlaceholderText: { fontSize: 13, color: '#868E96', fontWeight: '600' },
-  projectTitle: { fontSize: 16, fontWeight: '700', color: '#1A1F24' },
-  projectMeta: { fontSize: 13, color: '#0066CC', fontWeight: '600', marginTop: 4 },
-  projectDate: { fontSize: 12, color: '#868E96', marginTop: 4 },
+  projectPlaceholderIcon: { fontSize: 28 },
+  projectPlaceholderText: { fontSize: 12, color: '#868E96', fontWeight: '600' },
+  projectTitle: { fontSize: 15, fontWeight: '700', color: '#1A1F24' },
+  projectMeta: { fontSize: 12, color: '#0066CC', fontWeight: '600', marginTop: 4 },
+  projectDate: { fontSize: 11, color: '#868E96', marginTop: 3 },
   cardActions: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 12,
-    paddingTop: 10,
+    marginTop: 10,
+    paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: '#EEF0F2',
   },
   shareCardBtn: {
     flex: 1,
     backgroundColor: '#E6F0FA',
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: 6,
     alignItems: 'center',
     borderWidth: 1,
@@ -899,7 +1075,7 @@ const styles = StyleSheet.create({
   deleteCardBtn: {
     flex: 1,
     backgroundColor: '#FFF0F0',
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: 6,
     alignItems: 'center',
     borderWidth: 1,
@@ -945,9 +1121,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   modalSaveText: { color: '#FFF', fontWeight: '700' },
-
-
-
   modalContainer: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.8)",
