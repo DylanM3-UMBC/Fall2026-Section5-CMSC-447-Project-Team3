@@ -208,8 +208,8 @@ export default function Index() {
                       <WeeklyTaskChart
                         data={myWeeklyTasks}
                         height={240}
-                        lineColor="#10B981"
-                        pointColor="#10B981"
+                        lineColor="#F8B125" //10B981
+                        pointColor="#000000"
                       />
                     </View>
                   ) : (

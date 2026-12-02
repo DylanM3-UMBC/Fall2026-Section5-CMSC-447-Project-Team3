@@ -8,13 +8,13 @@ import {
   Modal,
   Platform,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View
 } from 'react-native';
+
 import { exportSheetsToPdf } from '../../../components/project_ant_src/pdfExporter';
 import PdfRenderBridge from '../../../components/project_ant_src/pdfRenderBridge';
 import { splitPdfIntoSheets } from '../../../components/project_ant_src/pdfSplitter';
@@ -22,6 +22,8 @@ import SheetEditor from '../../../components/project_ant_src/SheetEditor';
 import { Project, SheetFile, Stroke, TaskPin } from '../../../components/project_ant_src/types';
 import { authenticatedFetch } from '../../lib/api';
 import { MAX_FILE_SIZE } from '../../lib/supabase';
+
+import ShareProjectModal from '../../../components/ShareProjectModal';
 
 type SavedFloor = {
   floor_id: number;
@@ -67,6 +69,7 @@ async function savePdfFloors(projectId: string, asset: DocumentPickerAsset): Pro
 }
 
 export default function my_projects_page() {
+  const [shareModalVisible, setShareModalVisible] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [targetIdVar, setTargetIdVar] = useState<string>(" ");
   const [targetIDTitleVar, setTargetIDTitleVar] = useState<string>(" ");
@@ -196,41 +199,7 @@ export default function my_projects_page() {
   };
 
   // Share a project from the dashboard
-  const handleShareProject = async (project: Project) => {
-    try {
-      if (project.sheets.length > 0) {
-        setIsSplitting(true);
-        setProgress(`Preparing "${project.name}" to share...`);
-        await exportSheetsToPdf(project.sheets, (current, total) =>
-          setProgress(`Rendering report ${current} of ${total}...`)
-        );
-      } else {
-        const totalTasks = project.sheets.reduce(
-          (sum, s) => sum + (s.pins?.length || 0),
-          0
-        );
-        const summary = `Project: ${project.name}\nCreated: ${project.createdAt}\nSheets: ${project.sheets.length}\nTotal Tasks: ${totalTasks}`;
-        if (Platform.OS === 'web') {
-          if (navigator.share) {
-            await navigator.share({ title: project.name, text: summary });
-          } else if (navigator.clipboard) {
-            await navigator.clipboard.writeText(summary);
-            alert('Project summary copied to clipboard!');
-          } else {
-            alert(summary);
-          }
-        } else {
-          await Share.share({ title: project.name, message: summary });
-        }
-      }
-    } catch (error: any) {
-      console.error('Share failed:', error);
-      alert(`Share Error: ${error?.message || error}`);
-    } finally {
-      setIsSplitting(false);
-      setProgress('');
-    }
-  };
+  const handleShareProject = () => {setShareModalVisible(true);};
 
   // Create a brand new project card starting with nextTaskNumber = 1
   const handleCreateProject = async () => {
@@ -732,7 +701,7 @@ export default function my_projects_page() {
                           style={styles.shareCardBtn}
                           onPress={(e) => {
                             e.stopPropagation();
-                            handleShareProject(item);
+                            handleShareProject();
                           }}
                         >
                           <Text style={styles.shareCardBtnText}>Share</Text>
@@ -825,9 +794,16 @@ export default function my_projects_page() {
                 <Text style={styles.modalSaveText}>Create Project</Text>
               </TouchableOpacity>
             </View>
+            
           </View>
         </View>
       </Modal>
+      <ShareProjectModal
+      visible={shareModalVisible}
+      onClose={() => setShareModalVisible(false)}
+      projectId="your-project-id"
+      projectTitle="Project"
+    />
     </View>
   );
 }
