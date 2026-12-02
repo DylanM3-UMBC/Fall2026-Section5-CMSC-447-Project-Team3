@@ -2,6 +2,34 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## Prerequisites
+ This repository uses **Git Large File Storage (Git LFS)** for required runtime assets (such as `.gif` files), you must have Git LFS installed before cloning so the media files download properly.
+
+* [Download and install Git LFS](https://git-lfs.com)
+* Or install via package manager:
+  * **Windows:** `winget install GitHub.GitLFS`
+  * **macOS:** `brew install git-lfs`
+  * **Linux (Ubuntu/Debian):** `sudo apt install git-lfs`
+
+
+## Installation & Setup
+
+1. **Initialize Git LFS** (only needed once per machine):
+   ```bash
+   git lfs install
+   ```
+
+2. **Clone the repository:**
+   ```bash
+   git clone https://github.com/DylanM3-UMBC/Fall2026-Section5-CMSC-447-Project-Team3.git
+   cd Fall2026-Section5-CMSC-447-Project-Team3
+   ```
+
+3. **Verify large assets downloaded** (optional, if you already cloned without LFS):
+   ```bash
+   git lfs pull
+   ```
+
 ## To start the frontend
 
 From the repository root, use Node.js 24 or newer:
