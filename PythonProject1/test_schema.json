@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org",
+  "title": "Project Name",
+  "type": "project",
+  "required": ["tasks", "meta"],
+  "properties": {
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "status", "priority", "assignee", "subtasks"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^tsk_[a-zA-Z0-9]+$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["TODO", "IN_PROGRESS", "REVIEW", "DONE"]
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estimatedHours": {
+            "type": "number",
+            "minimum": 0
+          },
+          "actualHours": {
+            "type": "number",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "assignee": {
+            "type": ["object", "null"],
+            "required": ["id", "name", "email"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "email": { "type": "string", "format": "email" }
+            }
+          },
+          "subtasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "isCompleted"],
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "isCompleted": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "required": ["totalCount", "page", "perPage"],
+      "properties": {
+        "totalCount": { "type": "integer", "minimum": 0 },
+        "page": { "type": "integer", "minimum": 1 },
+        "perPage": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}
