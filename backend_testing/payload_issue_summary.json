@@ -1,0 +1,106 @@
+{
+  "tasks": [
+    {
+      "id": "tsk_01j8m4x2p1",
+      "title": "Implement JWT Authentication",
+      "description": "Set up secure user authentication using JSON Web Tokens. Include refresh token rotation and token expiration handling.",
+      "status": "IN_PROGRESS",
+      "priority": "HIGH",
+      "dueDate": "2026-11-15T17:00:00Z",
+      "estimatedHours": 8.5,
+      "actualHours": 4.0,
+      "tags": ["backend", "security", "sprint-1"],
+      "assignee": {
+        "id": "usr_99a8b7c6",
+        "name": "Alex Rivera",
+        "email": "alex.rivera@company.com"
+      },
+      "reporter": {
+        "id": "usr_11d2e3f4",
+        "name": "Sarah Chen",
+        "email": "sarah.chen@company.com"
+      },
+      "subtasks": [
+        {
+          "id": "sub_01j8m4x5a",
+          "title": "Configure JWT secret and expiration values in env variables",
+          "isCompleted": true
+        },
+        {
+          "id": "sub_01j8m4x5b",
+          "title": "Write middleware for validation",
+          "isCompleted": false
+        },
+        {
+          "id": "sub_01j8m4x5c",
+          "title": "Add integration tests for expired tokens",
+          "isCompleted": false
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt_01j8m511",
+          "userId": "usr_99a8b7c6",
+          "userName": "Alex Rivera",
+          "text": "Ran into an issue with the passport strategy configuration, debugging now.",
+          "createdAt": "2026-11-09T14:30:00Z"
+        }
+      ],
+      "createdAt": "2026-11-08T09:00:00Z",
+      "updatedAt": "2026-11-09T14:30:00Z"
+    },
+    {
+      "id": "tsk_01j8m4x2p2",
+      "title": "Design Landing Page Hero Section",
+      "description": "Create high-fidelity Figma mockups for the main hero layout, focusing on a conversion-driven call to action.",
+      "status": "TODO",
+      "priority": "MEDIUM",
+      "dueDate": "2026-11-20T23:59:59Z",
+      "estimatedHours": 5.0,
+      "actualHours": 0.0,
+      "tags": ["design", "frontend"],
+      "assignee": null,
+      "reporter": {
+        "id": "usr_11d2e3f4",
+        "name": "Sarah Chen",
+        "email": "sarah.chen@company.com"
+      },
+      "subtasks": [],
+      "comments": [],
+      "createdAt": "2026-11-09T10:15:00Z",
+      "updatedAt": "2026-11-09T10:15:00Z"
+    },
+    {
+      "id": "tsk_01j8m4x2p3",
+      "title": "Fix database connection leak",
+      "description": "Resolve a bug where connections are left open after unhandled webhook exceptions.",
+      "status": "DONE",
+      "priority": "CRITICAL",
+      "dueDate": "2026-11-09T12:00:00Z",
+      "estimatedHours": 3.0,
+      "actualHours": 2.5,
+      "tags": ["bug", "database"],
+      "assignee": {
+        "id": "usr_55e6f7g8",
+        "name": "Marcus Vance",
+        "email": "marcus.vance@company.com"
+      },
+      "reporter": {
+        "id": "usr_99a8b7c6",
+        "name": "Alex Rivera",
+        "email": "alex.rivera@company.com"
+      },
+      "subtasks": [],
+      "comments": [],
+      "createdAt": "2026-11-09T08:00:00Z",
+      "updatedAt": "2026-11-09T11:45:00Z"
+    }
+  ],
+  "meta": {
+    "totalCount": 3,
+    "page": 1,
+    "perPage": 10,
+    "statuses": ["TODO", "IN_PROGRESS", "REVIEW", "DONE"],
+    "priorities": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+  }
+}

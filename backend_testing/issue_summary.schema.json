@@ -1,0 +1,98 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "issue summary test",
+    "type": "object",
+    "properties": {
+        "Title": { "type": "string" },
+        "id": { "type": "integer", "minimum": 1 },
+        "Status": { "type": "string", "enum": ["Resolved", "Unresolved", "Removed", "On-Hold", "In-Progress"] },
+        "Assigned To": { "type": "string" },
+        "Watching": { "type": "string" },
+        "Type": { "type": "string", "enum": ["Issue", "Task", "Project"] },
+        "Location": { 
+            "type": "object",
+            "properties": {
+                "Building": { "type": "string" },
+                "has_coordinates": { "type": "boolean", "default": false },
+                "Coordinates": {
+                    "type": "object",
+                    "properties": {
+                        "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+                        "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+                    },
+                    "required": ["latitude", "longitude"],
+                    "additionalProperties": false
+                }
+            },
+            "required": ["Building"],
+            "additionalProperties": false
+        },
+        "Start_Date": { "type": "string", "format": "date" },
+        "Due_Date": { "type": "string", "format": "date" },
+        "List": { "type": "string" },
+        "Sheet": { "type": "integer" },
+        "Picture": { 
+            "type": "object",
+            "properties": {
+                "picture_title": { "type": "string" },
+                "filename": { "type": "string", "pattern": "\\.(png|jpeg|jpg|img)$" },
+                "Properties": {
+                    "type": "object",
+                    "properties": {
+                        "width": { "type": "integer", "minimum": 1 },
+                        "height": { "type": "integer", "minimum": 1 }
+                    },
+                    "required": ["width", "height"],
+                    "additionalProperties": false
+                }
+            },
+            "required": ["title", "filename", "Properties"],
+            "additionalProperties": false
+        },
+        "Schematic": { 
+            "type": "object",
+            "properties": {
+                "schematic_title": { "type": "string" },
+                "filename": { "type": "string", "pattern": "\\.(png|jpeg|jpg|img)$" },
+                "Properties": {
+                    "type": "object",
+                    "properties": {
+                        "width": { "type": "integer", "minimum": 1 },
+                        "height": { "type": "integer", "minimum": 1 }
+                    },
+                    "required": ["width", "height"],
+                    "additionalProperties": false
+                }
+            },
+            "required": ["title", "filename", "Properties"],
+            "additionalProperties": false
+        },
+        "Root_Cause": { "type": "string" },
+        "Description": { "type": "string" },
+        "Comment(s)": { "type": "string" },
+        "has_contact_info": { 
+            "type": "boolean",
+            "default": false
+        },
+        "Contact_Information": { 
+            "type": "object",
+            "properties": {
+                "Email": { "type": "string", "format": "email" },
+                "Phone": { "type": "string" }
+            },
+            "required": ["Email"],
+            "additionalProperties": false
+        },
+        "role": { "type": "string", "enum": ["admin", "user", "contractor"] }
+    },
+    "required": ["Title", "Status", "Description"],
+    "additionalProperties": false,
+    "if": {
+        "properties": {
+            "has_contact_info": { "const": true }
+        }
+    },
+    "then": {
+        "required": ["Contact_Information"]
+    }
+}

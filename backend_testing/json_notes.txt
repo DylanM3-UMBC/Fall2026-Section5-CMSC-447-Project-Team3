@@ -1,0 +1,40 @@
+1] develop the schema before creating a test json file
+   a] task
+   b] project
+   c] task summary report page
+2] create a schema validation code to enforce schemas
+3] create `undo` behavior:
+   a] task
+   b] project
+   c] comment
+4] create `delete`:
+   a] task
+   b] project
+   c] comment
+5] create `edit/update task`:
+   a] task
+   b] project
+   c] comment
+6] create `task`:
+   a] task
+   b] project
+   c] comment
+7] create `view`:
+   a] task
+   b] project
+8] create `share`:
+   a] task
+   b] project
+   c] comment
+9] create `retrieve`
+   a] task
+   b] project
+10] create `comment`:
+11] create `download`:
+   a] task
+   b] project
+
+liquid technologies json schema editor -> 15 day free trial, after which it turns into a freeware community edition.
+
+jsonschema.net/ai json designers
+

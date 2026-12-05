@@ -1,0 +1,18 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+        "schematic_title": { "type": "string" },
+        "filename": { "type": "string" },
+        "Properties": {
+            "type": "object",
+            "properties": {
+                "width": { "type": "integer", "minimum": 1 },
+                "height": { "type": "integer", "minimum": 1 }
+            },
+            "additionalProperties": false
+        }
+    },
+    "required": [],
+    "additionalProperties": false
+}

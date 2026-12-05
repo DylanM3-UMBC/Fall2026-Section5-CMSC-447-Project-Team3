@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "login test",
+  "type": "object",
+  "properties": {"username": {"type": "string",
+                              "minLength": 3
+    },
+    "password": {"type": "string",
+                 "minLength": 12
+    }
+  },
+  "required": ["username","password"]
+}

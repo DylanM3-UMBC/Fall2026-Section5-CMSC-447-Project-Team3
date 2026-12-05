@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "username": { "type": "string", "minLength": 3 },
+    "password": { "type": "string", "minLength": 12 },
+    "first_name": { "type": "string" },
+    "last_name": { "type": "string" },
+    "email": { "type": "string", "format": "email" },
+    "phone": { "type": "string" },
+    "role": { "type": "string", "enum": ["admin", "user", "contractor"] },
+    "is_active": { "type": "boolean", "default": true }
+  },
+  "required": ["username", "password", "first_name", "last_name", "email", "role"],
+  "additionalProperties": false
+}
