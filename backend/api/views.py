@@ -234,7 +234,7 @@ this is the method called to
 2.) create a new project for a signed in user
 """
 @csrf_exempt
-@require_http_methods(["GET", "POST"])
+@require_http_methods(["GET", "POST", "DELETE"])
 @require_supabase_user
 def projects(request):
     user_id = request.supabase_user.id
@@ -246,6 +246,7 @@ def projects(request):
                 supabase_admin.table("project")
                 .select("*")
                 .eq("created_by", user_id)
+                .eq("is_active", True)
                 .execute()
             )
             return JsonResponse({"projects": result.data})
@@ -256,6 +257,7 @@ def projects(request):
                 status=500,
             )
 
+    # get data
     try:
         data = json.loads(request.body)
         # print(f"POST Project | data received: {data}")
@@ -264,6 +266,28 @@ def projects(request):
 
     if not isinstance(data, dict):
         return JsonResponse({"error": "Expected a JSON object."}, status=400)
+
+    if request.method == "DELETE":
+        try: 
+            project_id = data.get("project_id")
+            result = (
+                supabase_admin.table("project")
+                    .update({
+                        "modified_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                        "modified_by": user_id,
+                        "is_active": False
+                    })
+                    .eq("id", project_id)
+                    .eq("created_by", user_id)
+                    .execute()
+            )
+            return JsonResponse({"project": result.data[0]})
+        except Exception:
+                    logger.exception("Could not delete project")
+                    return JsonResponse(
+                        {"error": f"Could not delete project. "},
+                        status=500,
+                    )
 
     name = data.get("project_name")
     description = data.get("project_desc", "")

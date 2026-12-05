@@ -165,15 +165,28 @@ export default function my_projects_page() {
   }, [activeProjectId]);
   
   // Delete a project from the dashboard
-  const handleDeleteProject = (projectId: string, projectName: string) => {
-    setProjects((prev) => prev.filter((p) => p.id !== projectId));
-    
-    if (activeProjectId === projectId) {
-      setActiveProjectId(null);
-      setActiveSheetId(null);
-    }
+  const handleDeleteProject = async (projectId: string, projectName: string) => {
+    try {
+      const response = await authenticatedFetch("/projects", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: projectId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not delete project.");
+      console.log(`deleted project data returned:`, JSON.stringify(data, null, 2))
 
-    setShowPreview(false);
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    
+      if (activeProjectId === projectId) {
+        setActiveProjectId(null);
+        setActiveSheetId(null);
+      }
+
+      setShowPreview(false);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Could not create project.');
+    }
   };
 
 
