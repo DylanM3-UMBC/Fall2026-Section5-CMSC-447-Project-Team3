@@ -13,4 +13,5 @@ urlpatterns = [
     ),
     path("projects/<int:project_id>/floors", views.project_floors, name="project-floors"),
     path("projects/<int:project_id>/floors/<int:floor_id>", views.project_floor, name="project-floor"),
+    path("projects/<int:project_id>/floors/<int:floor_id>/tasks", views.floor_tasks, name="floor-tasks"),
 ]

@@ -67,6 +67,24 @@ async function savePdfFloors(projectId: string, asset: DocumentPickerAsset): Pro
   return data.floors;
 }
 
+async function loadFloorTasks(projectId: string, floorId: string): Promise<TaskPin[]> {
+  const response = await authenticatedFetch(`/projects/${projectId}/floors/${floorId}/tasks`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not load tasks.');
+  return data.tasks;
+}
+
+async function saveFloorTasks(projectId: string, floorId: string, tasks: TaskPin[]): Promise<TaskPin[]> {
+  const response = await authenticatedFetch(`/projects/${projectId}/floors/${floorId}/tasks`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tasks }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not save tasks.');
+  return data.tasks;
+}
+
 export default function my_projects_page() {
   const [shareModalVisible, setShareModalVisible] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -148,8 +166,16 @@ export default function my_projects_page() {
           const rendered = await splitPdfIntoSheets(floors[0].floor_plan_pdf, floors[0].pdf_name || 'PDF.pdf');
           sheets.push(...matchSavedFloors(rendered, floors));
         }
+        const sheetsWithTasks = await Promise.all(sheets.map(async (sheet) => ({
+          ...sheet,
+          pins: await loadFloorTasks(activeProjectId, sheet.id),
+        })));
         if (!cancelled) setProjects((prev) => prev.map((item) =>
-          item.id === activeProjectId ? { ...item, sheets } : item
+          item.id === activeProjectId ? {
+            ...item,
+            sheets: sheetsWithTasks,
+            nextTaskNumber: Math.max(1, ...sheetsWithTasks.flatMap((sheet) => sheet.pins.map((pin) => pin.number + 1))),
+          } : item
         ));
       } catch (error) {
         if (!cancelled) alert(error instanceof Error ? error.message : 'Could not load floors.');
@@ -396,6 +422,21 @@ export default function my_projects_page() {
         sheet={activeSheet}
         startingTaskNumber={activeProject.nextTaskNumber}
         onDeleteSheet={handleDeleteSheet}
+        onPersistPins={async (nextPins) => {
+          const saved = await saveFloorTasks(activeProject.id, activeSheet.id, nextPins);
+          setProjects((prev) => prev.map((project) =>
+            project.id === activeProject.id
+              ? {
+                  ...project,
+                  nextTaskNumber: Math.max(project.nextTaskNumber, ...saved.map((pin) => pin.number + 1)),
+                  sheets: project.sheets.map((sheet) =>
+                    sheet.id === activeSheet.id ? { ...sheet, pins: saved } : sheet
+                  ),
+                }
+              : project
+          ));
+          return saved;
+        }}
         onSaveAndClose={(
           updatedStrokes,
           updatedPins,
@@ -494,9 +535,17 @@ export default function my_projects_page() {
                       if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
                       return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, asset?.name || 'PDF') };
                     }).filter((sheet): sheet is SheetFile => sheet !== null);
+                    const sheetsWithTasks = await Promise.all(sheetsWithIds.map(async (sheet) => ({
+                      ...sheet,
+                      pins: await loadFloorTasks(projectId, sheet.id),
+                    })));
                     setProjects((prev) => prev.map((proj) =>
                       proj.id === projectId
-                        ? { ...proj, sheets: [...proj.sheets, ...sheetsWithIds] }
+                        ? {
+                            ...proj,
+                            sheets: [...proj.sheets, ...sheetsWithTasks],
+                            nextTaskNumber: Math.max(proj.nextTaskNumber, ...sheetsWithTasks.flatMap((sheet) => sheet.pins.map((pin) => pin.number + 1))),
+                          }
                         : proj
                     ));
                     if (remaining?.length) {

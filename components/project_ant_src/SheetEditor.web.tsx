@@ -17,6 +17,7 @@ interface Props {
   sheet: SheetFile;
   startingTaskNumber: number;
   onDeleteSheet?: (sheetId: string) => void;
+  onPersistPins: (pins: TaskPin[]) => Promise<TaskPin[]>;
   onSaveAndClose: (
     updatedStrokes: Stroke[],
     updatedPins: TaskPin[],
@@ -24,14 +25,16 @@ interface Props {
     boardWidth: number,
     boardHeight: number,
     updatedNextNumber: number
-  ) => void;
+  ) => void | Promise<void>;
 }
 
 const COLORS = Array.of('#E53935', '#1E88E5', '#43A047', '#FB8C00', '#000000');
 const WIDTHS = Array.of(3, 6, 10, 16);
 const FONT_SIZES = Array.of(12, 16, 22, 30);
 
-export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }: Props) {
+export default function SheetEditor({sheet, startingTaskNumber, onPersistPins, onSaveAndClose }: Props) {
+  const [saving, setSaving] = useState(false);
+  const taskRequestInFlight = useRef(false);
   const [selectedFontSize, setSelectedFontSize] = useState<number>(16);
   const [toolMode, setToolMode] = useState<'draw' | 'pin' | 'text' | 'erase' | 'pan'>('draw');
   const toolModeRef = useRef<'draw' | 'pin' | 'text' | 'erase' | 'pan'>(toolMode);
@@ -78,6 +81,25 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
 
   // Task pins state
   const [pins, setPins] = useState<TaskPin[]>(sheet.pins || Array.of());
+  const persistPins = async (nextPins: TaskPin[]): Promise<TaskPin[] | null> => {
+    if (taskRequestInFlight.current) {
+      alert('Please wait for the current task change to save.');
+      return null;
+    }
+    taskRequestInFlight.current = true;
+    setSaving(true);
+    try {
+      const saved = await onPersistPins(nextPins);
+      setPins(saved);
+      return saved;
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Could not save tasks.');
+      return null;
+    } finally {
+      taskRequestInFlight.current = false;
+      setSaving(false);
+    }
+  };
   const [deletedPins, setDeletedPins] = useState<TaskPin[]>(Array.of());
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [pinToDelete, setPinToDelete] = useState<TaskPin | null>(null);
@@ -264,7 +286,7 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
     })
   ).current;
 
-  const handleConfirmNewPin = () => {
+  const handleConfirmNewPin = async () => {
     if (!pendingPinCoords) return;
     const cleanTitle = taskTitleInput.trim() || `Task #${currentTaskNumber}`;
     const cleanType = taskTypeInput.trim();
@@ -282,9 +304,10 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
       photos: Array.of(),
     };
 
-    setPins((prev) => [...prev, newPin]);
+    const saved = await persistPins([...pins, newPin]);
+    if (!saved) return;
     setCurrentTaskNumber((prev) => prev + 1);
-    setSelectedPinId(newPin.id);
+    setSelectedPinId(saved.at(-1)?.id ?? null);
     setPendingPinCoords(null);
     setTaskTitleInput('');
     setTaskTypeInput('Issue');
@@ -336,8 +359,8 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
 
 
   const handleTogglePinStatus = (pinId: string) => {
-    setPins((prev) =>
-      prev.map((p) =>
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId
           ? { ...p, status: p.status === 'open' ? 'resolved' : 'open' }
           : p
@@ -347,26 +370,26 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
 
   const handleUpdatePinTitle = (pinId: string, newTitle: string) => {
     const cleanTitle = newTitle.trim() || `Task #${currentTaskNumber}`;
-    setPins((prev) =>
-      prev.map((p) => (p.id === pinId ? { ...p, title: cleanTitle } : p))
+    void persistPins(
+      pins.map((p) => (p.id === pinId ? { ...p, title: cleanTitle } : p))
     );
   };
 
   const handleUpdatePinType = (pinId: string, newType: string) => {
     const cleanType = newType.trim() || 'Issue';
-    setPins((prev) =>
-      prev.map((p) => (p.id === pinId ? { ...p, type: cleanType } : p))
+    void persistPins(
+      pins.map((p) => (p.id === pinId ? { ...p, type: cleanType } : p))
     );
   };
 
   const handleTogglePinVisibility = (pinId: string) => {
-    setPins((prev) =>
-      prev.map((p) => (p.id === pinId ? { ...p, hidden: !p.hidden } : p))
+    void persistPins(
+      pins.map((p) => (p.id === pinId ? { ...p, hidden: !p.hidden } : p))
     );
   };
 
   const handleToggleAllVisibility = (hideAll: boolean) => {
-    setPins((prev) => prev.map((p) => ({ ...p, hidden: hideAll })));
+    void persistPins(pins.map((p) => ({ ...p, hidden: hideAll })));
   };
 
   const handleRequestDeletePin = (pinId: string) => {
@@ -374,22 +397,24 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
     if (target) setPinToDelete(target);
   };
 
-  const handleConfirmDeletePin = () => {
+  const handleConfirmDeletePin = async () => {
     if (!pinToDelete) return;
+    const saved = await persistPins(pins.filter((p) => p.id !== pinToDelete.id));
+    if (!saved) return;
     setDeletedPins((prev) => [...prev, pinToDelete]);
-    setPins((prev) => prev.filter((p) => p.id !== pinToDelete.id));
     if (selectedPinId === pinToDelete.id) setSelectedPinId(null);
     setPinToDelete(null);
   };
 
-  const handleRestoreLastPin = () => {
+  const handleRestoreLastPin = async () => {
     const lastDeleted = deletedPins.at(-1);
     if (!lastDeleted) return;
-    setDeletedPins((prev) => prev.slice(0, -1));
-    setPins((prev) =>
-      [...prev, { ...lastDeleted, hidden: false }].sort((a, b) => a.number - b.number)
+    const saved = await persistPins(
+      [...pins, { ...lastDeleted, hidden: false }].sort((a, b) => a.number - b.number)
     );
-    setSelectedPinId(lastDeleted.id);
+    if (!saved) return;
+    setDeletedPins((prev) => prev.slice(0, -1));
+    setSelectedPinId(saved.find((pin) => pin.number === lastDeleted.number)?.id ?? null);
   };
 
   const handleAddComment = (pinId: string, text: string) => {
@@ -398,8 +423,8 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
       text,
       createdAt: new Date().toLocaleString(),
     };
-    setPins((prev) =>
-      prev.map((p) =>
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId
           ? { ...p, comments: [...(p.comments || Array.of()), newComment] }
           : p
@@ -408,8 +433,8 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
   };
 
   const handleAddPhoto = (pinId: string, photoUri: string) => {
-    setPins((prev) =>
-      prev.map((p) =>
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId
           ? { ...p, photos: [...(p.photos || Array.of()), photoUri] }
           : p
@@ -418,8 +443,8 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
   };
 
   const handleRemovePhoto = (pinId: string, photoIndex: number) => {
-    setPins((prev) =>
-      prev.map((p) =>
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId
           ? {
               ...p,
@@ -467,11 +492,17 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() =>
-            onSaveAndClose(paths, pins, textNotes, boardSize.width, boardSize.height, currentTaskNumber)
-          }
+          disabled={saving}
+          onPress={async () => {
+            setSaving(true);
+            try {
+              await onSaveAndClose(paths, pins, textNotes, boardSize.width, boardSize.height, currentTaskNumber);
+            } finally {
+              setSaving(false);
+            }
+          }}
         >
-          <Text style={styles.backBtnText}>Done & Save</Text>
+          <Text style={styles.backBtnText}>{saving ? 'Saving...' : 'Done'}</Text>
         </TouchableOpacity>
 
         {/* Tool Mode Switcher */}
@@ -877,14 +908,16 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
               <TouchableOpacity
                 style={styles.modalCancelBtn}
                 onPress={() => setPendingPinCoords(null)}
+                disabled={saving}
               >
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.modalSaveBtn}
                 onPress={handleConfirmNewPin}
+                disabled={saving}
               >
-                <Text style={styles.modalSaveText}>Create Task</Text>
+                <Text style={styles.modalSaveText}>{saving ? 'Creating...' : 'Create Task'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -902,7 +935,7 @@ export default function SheetEditor({sheet, startingTaskNumber, onSaveAndClose }
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Delete Task #{pinToDelete?.number}?</Text>
             <Text style={styles.modalBodyText}>
-              Are you sure you want to delete "{pinToDelete?.title}"? You can restore it before saving this sheet.
+              Are you sure you want to delete "{pinToDelete?.title}"? You can restore it while this sheet is open.
             </Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity

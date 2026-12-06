@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -19,6 +18,7 @@ interface Props {
   sheet: SheetFile;
   startingTaskNumber: number;
   onDeleteSheet?: (sheetId: string) => void;
+  onPersistPins: (pins: TaskPin[]) => Promise<TaskPin[]>;
   onSaveAndClose: (
     updatedStrokes: Stroke[],
     updatedPins: TaskPin[],
@@ -26,7 +26,7 @@ interface Props {
     boardWidth: number,
     boardHeight: number,
     updatedNextNumber: number
-  ) => void;
+  ) => void | Promise<void>;
 }
 
 type ToolMode = 'draw' | 'pin' | 'text' | 'erase' | 'pan';
@@ -41,7 +41,8 @@ const COLORS = Array.of('#E53935', '#1E88E5', '#43A047', '#FB8C00', '#000000');
 const WIDTHS = Array.of(3, 6, 10, 16);
 const FONT_SIZES = Array.of(12, 16, 22, 30);
 
-export default function SheetEditor({ sheet, startingTaskNumber, onSaveAndClose }: Props) {
+export default function SheetEditor({ sheet, startingTaskNumber, onPersistPins, onSaveAndClose }: Props) {
+  const [saving, setSaving] = useState(false);
   const { width: screenWidth } = useWindowDimensions();
   const isCompactScreen = screenWidth < 768;
 
@@ -53,6 +54,26 @@ export default function SheetEditor({ sheet, startingTaskNumber, onSaveAndClose 
   const [paths, setPaths] = useState<Stroke[]>(sheet.strokes || Array.of());
   const [currentPath, setCurrentPath] = useState<string>('');
   const [pins, setPins] = useState<TaskPin[]>(sheet.pins || Array.of());
+  const taskRequestInFlight = useRef(false);
+  const persistPins = async (nextPins: TaskPin[]): Promise<TaskPin[] | null> => {
+    if (taskRequestInFlight.current) {
+      alert('Please wait for the current task change to save.');
+      return null;
+    }
+    taskRequestInFlight.current = true;
+    setSaving(true);
+    try {
+      const saved = await onPersistPins(nextPins);
+      setPins(saved);
+      return saved;
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Could not save tasks.');
+      return null;
+    } finally {
+      taskRequestInFlight.current = false;
+      setSaving(false);
+    }
+  };
   const [textNotes, setTextNotes] = useState<TextNote[]>(sheet.textNotes || Array.of());
 
   const [undoStack, setUndoStack] = useState<HistoryAction[]>(Array.of());
@@ -352,7 +373,7 @@ export default function SheetEditor({ sheet, startingTaskNumber, onSaveAndClose 
     }
   };
 
-  const handleConfirmPin = () => {
+  const handleConfirmPin = async () => {
     if (!pendingPinCoords) return;
     const title = newPinTitle.trim() || `Task #${currentTaskNumber}`;
     const newPin: TaskPin = {
@@ -367,8 +388,9 @@ export default function SheetEditor({ sheet, startingTaskNumber, onSaveAndClose 
       comments: Array.of(),
       photos: Array.of(),
     };
-    setPins((prev) => [...prev, newPin]);
-    setSelectedPinId(newPin.id);
+    const saved = await persistPins([...pins, newPin]);
+    if (!saved) return;
+    setSelectedPinId(saved.at(-1)?.id ?? null);
     setCurrentTaskNumber((n) => n + 1);
     setPendingPinCoords(null);
     setNewPinTitle('');
@@ -378,23 +400,23 @@ export default function SheetEditor({ sheet, startingTaskNumber, onSaveAndClose 
   const visiblePins = pins.filter((p) => !hiddenPinIds.includes(p.id));
   const aspect = sheet.width && sheet.height ? sheet.width / sheet.height : 1.414;
 
-    const handleTogglePinStatus = (pinId: string) => {
-    setPins((prev) =>
-      prev.map((p) =>
+  const handleTogglePinStatus = (pinId: string) => {
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId ? { ...p, status: p.status === 'open' ? 'resolved' : 'open' } : p
       )
     );
   };
 
-   const handleUpdatePinTitle = (pinId: string, newTitle: string) => {
-    setPins((prev) =>
-      prev.map((p) => (p.id === pinId ? { ...p, title: newTitle } : p))
+  const handleUpdatePinTitle = (pinId: string, newTitle: string) => {
+    void persistPins(
+      pins.map((p) => (p.id === pinId ? { ...p, title: newTitle } : p))
     );
   };
 
   const handleUpdatePinType = (pinId: string, newType: string) => {
-    setPins((prev) =>
-      prev.map((p) => (p.id === pinId ? { ...p, type: newType } : p))
+    void persistPins(
+      pins.map((p) => (p.id === pinId ? { ...p, type: newType } : p))
     );
   };
 
@@ -408,16 +430,17 @@ export default function SheetEditor({ sheet, startingTaskNumber, onSaveAndClose 
     setHiddenPinIds((prev) => (prev.length > 0 ? Array.of() : pins.map((p) => p.id)));
   };
 
-  const handleRequestDeletePin = (pinId: string) => {
-    setPins((prev) => prev.filter((p) => p.id !== pinId));
+  const handleRequestDeletePin = async (pinId: string) => {
+    const saved = await persistPins(pins.filter((p) => p.id !== pinId));
+    if (!saved) return;
     if (selectedPinId === pinId) setSelectedPinId(null);
   };
 
   const handleAddComment = (pinId: string, text: string) => {
     const clean = text.trim();
     if (!clean) return;
-    setPins((prev) =>
-      prev.map((p) =>
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId
           ? {
               ...p,
@@ -438,23 +461,17 @@ export default function SheetEditor({ sheet, startingTaskNumber, onSaveAndClose 
     );
   };
 
-  const handleAddPhoto = async (pinId: string) => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.7,
-    });
-    if (result.canceled || !result.assets || result.assets.length === 0) return;
-    const photoUri = result.assets[0].uri;
-    setPins((prev) =>
-      prev.map((p) =>
+  const handleAddPhoto = (pinId: string, photoUri: string) => {
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId ? { ...p, photos: [...(p.photos || Array.of()), photoUri] } : p
       )
     );
   };
 
 const handleRemovePhoto = (pinId: string, photoIndex: number) => {
-    setPins((prev) =>
-      prev.map((p) =>
+    void persistPins(
+      pins.map((p) =>
         p.id === pinId
           ? {
               ...p,
@@ -471,19 +488,25 @@ const handleRemovePhoto = (pinId: string, photoIndex: number) => {
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.doneBtn}
-          onPress={() => {
-            if (pendingTextCoords) handleSaveTextNote();
-            onSaveAndClose(
-              paths,
-              pins,
-              textNotes,
-              boardSize.width,
-              boardSize.height,
-              currentTaskNumber
-            );
+          disabled={saving}
+          onPress={async () => {
+            setSaving(true);
+            try {
+              if (pendingTextCoords) handleSaveTextNote();
+              await onSaveAndClose(
+                paths,
+                pins,
+                textNotes,
+                boardSize.width,
+                boardSize.height,
+                currentTaskNumber
+              );
+            } finally {
+              setSaving(false);
+            }
           }}
         >
-          <Text style={styles.doneBtnText}>✓ Done</Text>
+          <Text style={styles.doneBtnText}>{saving ? 'Saving...' : '✓ Done'}</Text>
         </TouchableOpacity>
 
         {/* Tool Mode Switcher */}
@@ -875,11 +898,12 @@ const handleRemovePhoto = (pinId: string, photoIndex: number) => {
               <TouchableOpacity
                 style={styles.modalCancelBtn}
                 onPress={() => setPendingPinCoords(null)}
+                disabled={saving}
               >
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.modalSaveBtn} onPress={handleConfirmPin}>
-                <Text style={styles.modalSaveText}>Create Pin</Text>
+              <TouchableOpacity style={styles.modalSaveBtn} onPress={handleConfirmPin} disabled={saving}>
+                <Text style={styles.modalSaveText}>{saving ? 'Creating...' : 'Create Task'}</Text>
               </TouchableOpacity>
             </View>
           </View>

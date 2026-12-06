@@ -451,3 +451,116 @@ def project_floor(request, project_id, floor_id):
     except Exception:
         logger.exception("Could not delete floor")
         return JsonResponse({"error": "Could not delete floor."}, status=500)
+
+
+@csrf_exempt
+@require_http_methods(["GET", "PUT"])
+@require_supabase_user
+def floor_tasks(request, project_id, floor_id):
+    user_id = request.supabase_user.id
+    try:
+        project = (
+            supabase_admin.table("project")
+            .select("project_id")
+            .eq("project_id", project_id)
+            .eq("created_by", user_id)
+            .eq("is_active", True)
+            .limit(1)
+            .execute()
+        )
+        if not project.data:
+            return JsonResponse({"error": "Project not found."}, status=404)
+        floor = (
+            supabase_admin.table("floor")
+            .select("floor_id")
+            .eq("floor_id", floor_id)
+            .eq("project_id", project_id)
+            .eq("is_active", True)
+            .limit(1)
+            .execute()
+        )
+        if not floor.data:
+            return JsonResponse({"error": "Floor not found."}, status=404)
+
+        existing = (
+            supabase_admin.table("task")
+            .select("task_id,task_name,task_type,pin_data")
+            .eq("floor_id", floor_id)
+            .eq("is_active", True)
+            .execute()
+        ).data or []
+
+        if request.method == "GET":
+            return JsonResponse({"tasks": [
+                {
+                    **(row.get("pin_data") or {}),
+                    "id": str(row["task_id"]),
+                    "title": row["task_name"],
+                    "type": row["task_type"],
+                }
+                for row in existing
+            ]})
+
+        try:
+            payload = json.loads(request.body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"error": "Invalid JSON."}, status=400)
+        pins = payload.get("tasks") if isinstance(payload, dict) else None
+        if not isinstance(pins, list) or any(
+            not isinstance(pin, dict)
+            or not isinstance(pin.get("title"), str)
+            or not isinstance(pin.get("type"), str)
+            or not isinstance(pin.get("number"), int)
+            or not isinstance(pin.get("x"), (int, float))
+            or not isinstance(pin.get("y"), (int, float))
+            for pin in pins
+        ):
+            return JsonResponse({"error": "Invalid tasks."}, status=400)
+
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        existing_ids = {row["task_id"] for row in existing}
+        kept_ids = set()
+        saved = []
+        for pin in pins:
+            pin_id = pin.get("id")
+            task_id = int(pin_id) if isinstance(pin_id, str) and pin_id.isdigit() else None
+            fields = {
+                "task_name": pin["title"],
+                "task_type": pin["type"],
+                "pin_data": {
+                    key: value for key, value in pin.items()
+                    if key not in ("id", "title", "type")
+                },
+                "modified_on": now,
+                "modified_by": user_id,
+                "is_active": True,
+            }
+            if task_id in existing_ids and task_id not in kept_ids:
+                row = (
+                    supabase_admin.table("task")
+                    .update(fields)
+                    .eq("task_id", task_id)
+                    .eq("floor_id", floor_id)
+                    .execute()
+                ).data[0]
+            else:
+                row = (
+                    supabase_admin.table("task")
+                    .insert({**fields, "floor_id": floor_id, "created_by": user_id})
+                    .execute()
+                ).data[0]
+            kept_ids.add(row["task_id"])
+            saved.append({**pin, "id": str(row["task_id"])})
+
+        for task_id in existing_ids - kept_ids:
+            (
+                supabase_admin.table("task")
+                .update({"is_active": False, "modified_on": now, "modified_by": user_id})
+                .eq("task_id", task_id)
+                .eq("floor_id", floor_id)
+                .execute()
+            )
+        return JsonResponse({"tasks": saved})
+    except Exception:
+        logger.exception("Could not load or save floor tasks")
+        return JsonResponse({"error": "Could not load or save floor tasks."}, status=500)
