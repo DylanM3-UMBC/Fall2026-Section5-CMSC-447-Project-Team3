@@ -39,10 +39,9 @@ function floorTitle(floor: SavedFloor, fallbackName: string): string {
 }
 
 function matchSavedFloors(sheets: SheetFile[], floors: SavedFloor[]): SheetFile[] {
-  return sheets.map((sheet) => {
+  return sheets.flatMap((sheet) => {
     const floor = floors.find((row) => row.page_number === sheet.sheetNumber);
-    if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
-    return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, 'PDF') };
+    return floor ? [{ ...sheet, id: String(floor.floor_id), title: floorTitle(floor, 'PDF') }] : [];
   });
 }
 
@@ -80,6 +79,7 @@ export default function my_projects_page() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeSheetId, setActiveSheetId] = useState<string | null>(null);
   const [isProcessingPdf, setIsProcessingPdf] = useState<boolean>(false);
+  const [isDeletingSheet, setIsDeletingSheet] = useState(false);
   const [pendingMobilePdf, setPendingMobilePdf] = useState<{
     base64: string;
     baseName: string;
@@ -191,23 +191,27 @@ export default function my_projects_page() {
 
 
   // Delete an individual split sheet from the active project
-  const handleDeleteSheet = (sheetId: string, sheetTitle?: string) => {
-    if (!activeProject) return;
+  const handleDeleteSheet = async (sheetId: string) => {
+    if (!activeProject || isDeletingSheet) return;
+    setIsDeletingSheet(true);
+    try {
+      const response = await authenticatedFetch(`/projects/${activeProject.id}/floors/${sheetId}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not delete floor.');
 
-    const targetTitle = 
-      sheetTitle ||
-      activeProject.sheets.find((s) => s.id === sheetId)?.title ||
-      'this sheet';
-
-    setProjects((prev) =>
-      prev.map((proj) =>
+      setProjects((prev) => prev.map((proj) =>
         proj.id === activeProject.id
           ? { ...proj, sheets: proj.sheets.filter((s) => s.id !== sheetId) }
           : proj
-      )
-    );
-    if (activeSheetId === sheetId) {
-      setActiveSheetId(null);
+      ));
+      if (activeSheetId === sheetId) setActiveSheetId(null);
+      setShowPreview(false);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Could not delete floor.');
+    } finally {
+      setIsDeletingSheet(false);
     }
   };
 
@@ -368,13 +372,13 @@ export default function my_projects_page() {
         if (!response.ok) throw new Error(data.error || "Could not load projects.");
 
         setProjects(data.projects.map((row: any) => ({
-          id: String(row.id),
+          id: String(row.project_id),
           name: row.project_name,
           createdAt: new Date(row.created_on).toLocaleDateString(),
           sheets: [],
           nextTaskNumber: 1,
         })));
-        console.log("loaded projects: ", projects)
+        // console.log("loaded projects:", data.projects);
       } catch (error) {
         alert(error instanceof Error ? error.message : "Could not load projects.");
       }
@@ -391,7 +395,7 @@ export default function my_projects_page() {
       <SheetEditor
         sheet={activeSheet}
         startingTaskNumber={activeProject.nextTaskNumber}
-        onDeleteSheet={(sheetId) => handleDeleteSheet(sheetId, activeSheet.title)}  
+        onDeleteSheet={handleDeleteSheet}
         onSaveAndClose={(
           updatedStrokes,
           updatedPins,
@@ -486,9 +490,10 @@ export default function my_projects_page() {
                     const savedFloors = floors ?? await savePdfFloors(projectId, asset!);
                     const sheetsWithIds = renderedSheets.map((sheet) => {
                       const floor = savedFloors.find((row) => row.page_number === sheet.sheetNumber);
+                      if (!floor && floors) return null;
                       if (!floor) throw new Error(`No saved floor for page ${sheet.sheetNumber}.`);
                       return { ...sheet, id: String(floor.floor_id), title: floorTitle(floor, asset?.name || 'PDF') };
-                    });
+                    }).filter((sheet): sheet is SheetFile => sheet !== null);
                     setProjects((prev) => prev.map((proj) =>
                       proj.id === projectId
                         ? { ...proj, sheets: [...proj.sheets, ...sheetsWithIds] }
@@ -585,17 +590,16 @@ export default function my_projects_page() {
                   onPress={() => {
                   setShowPreview(false);
                   }}
+                  disabled={isDeletingSheet}
                 >
                   <Text style={styles.cancelButtonText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={[styles.modalButton, styles.DeleteButton]}
-                  onPress={() => {
-                  handleDeleteSheet(targetIdVar, targetIDTitleVar);
-                  setShowPreview(false);
-                  }}
+                  onPress={() => { void handleDeleteSheet(targetIdVar); }}
+                  disabled={isDeletingSheet}
                 >
-                  <Text style={styles.DeleteButtonText}>Delete</Text>
+                  <Text style={styles.DeleteButtonText}>{isDeletingSheet ? 'Deleting...' : 'Delete'}</Text>
                 </TouchableOpacity>
               </View>
             </View>

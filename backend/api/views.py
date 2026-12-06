@@ -277,7 +277,7 @@ def projects(request):
                         "modified_by": user_id,
                         "is_active": False
                     })
-                    .eq("id", project_id)
+                    .eq("project_id", project_id)
                     .eq("created_by", user_id)
                     .execute()
             )
@@ -330,8 +330,8 @@ def project_floors(request, project_id):
     try:
         project = (
             supabase_admin.table("project")
-            .select("id")
-            .eq("id", project_id)
+            .select("project_id")
+            .eq("project_id", project_id)
             .eq("created_by", user_id)
             .limit(1)
             .execute()
@@ -348,6 +348,7 @@ def project_floors(request, project_id):
                 supabase_admin.table("floor")
                 .select("*")
                 .eq("project_id", project_id)
+                .eq("is_active", True)
                 .order("floor_id")
                 .execute()
             )
@@ -413,3 +414,40 @@ def project_floors(request, project_id):
             except Exception:
                 logger.exception("Could not remove unused PDF")
         return JsonResponse({"error": "Could not save floors."}, status=500)
+
+# delete, and perhaps update (in the future) sheets/project floors
+@csrf_exempt
+@require_http_methods(["DELETE"])
+@require_supabase_user
+def project_floor(request, project_id, floor_id):
+    user_id = request.supabase_user.id
+    try:
+        project = (
+            supabase_admin.table("project")
+            .select("project_id")
+            .eq("project_id", project_id)
+            .eq("created_by", user_id)
+            .limit(1)
+            .execute()
+        )
+        if not project.data:
+            return JsonResponse({"error": "Project not found."}, status=404)
+
+        floor = (
+            supabase_admin.table("floor")
+            .update({
+                "is_active": False,
+                "modified_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "modified_by": user_id,
+            })
+            .eq("floor_id", floor_id)
+            .eq("project_id", project_id)
+            .eq("is_active", True)
+            .execute()
+        )
+        if not floor.data:
+            return JsonResponse({"error": "Floor not found."}, status=404)
+        return JsonResponse({"floor": floor.data[0]})
+    except Exception:
+        logger.exception("Could not delete floor")
+        return JsonResponse({"error": "Could not delete floor."}, status=500)
