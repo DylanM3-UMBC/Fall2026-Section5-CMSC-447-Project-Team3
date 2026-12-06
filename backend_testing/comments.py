@@ -26,25 +26,27 @@ this is the method called to
 
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
-@login_required
+# @login_required
 @require_supabase_user
 def comments(request):
     user_id = request.supabase_user.id
+    task_id = request.get("task_id", "").strip()
     # print(f"POST Comment | raw request: {request}")
 
     if request.method == "GET":
         try:
             result = (
-                supabase_admin.table("comments")
+                supabase_admin.table("comment")
                 .select("*")
-                .eq("created_by", user_id)
+                .eq("task_id", task_id)
+                .eq("is_active", True)
                 .execute()
             )
             return JsonResponse({"comments": result.data})
         except Exception:
-            logger.exception(f"Could not load comments for {user_id}.")
+            logger.exception(f"Could not load comments for task: {task_id}.")
             return JsonResponse(
-                {"error": f"Could not load comments for {user_id}."},
+                {"error": f"Could not load comments for task: {task_id}."},
                 status=500,
             )
 
@@ -69,7 +71,7 @@ def comments(request):
 
     try:
         if request.method == "POST":
-            comment_id = get_comment_id(data, user_id)
+            comment_id = get_comment_id(data, task_id)
 
         result = supabase_admin.table("comments").insert({
             "project_name": name,
@@ -84,9 +86,9 @@ def comments(request):
         # print(f"POST Comment | response from database: {result}")
 
     except Exception:
-        logger.exception(f"Could not create comment for {user_id}.")
+        logger.exception(f"Could not create comment for task: {task_id}.")
         return JsonResponse(
-            {"error": f"Could not create comment for {user_id}."},
+            {"error": f"Could not create comment for task: {task_id}."},
             status=500,
         )
     return JsonResponse({"comments": result.data[0]}, status=201)
@@ -98,7 +100,7 @@ def get_comment_id(data: dict, user_id):
     desc = data.description.id
     try:
         result = (
-            supabase_admin.table("comments")
+            supabase_admin.table("comment")
             .select("*")
             .or_(f"name.eq{name}, desc.eq.{desc}")
             .eq("created_on", desc=True)
@@ -107,7 +109,7 @@ def get_comment_id(data: dict, user_id):
         )
 
         if result.data:
-            comment_id_counter = result.data[0].get("comments", 0)
+            comment_id_counter = result.data[0].get("", 0)
         else:
             comment_id_counter = 0
         incremented_counter = comment_id_counter + 1
@@ -115,5 +117,5 @@ def get_comment_id(data: dict, user_id):
         return JsonResponse({"comment_id": incremented_counter})
 
     except Exception:
-        logger.exception(f"Could not load comments for {user_id}.")
-        return JsonResponse({"error": f"Could not load comments for {user_id}."}, status=500)
+        logger.exception(f"Could not load comments for task: {task_id}.")
+        return JsonResponse({"error": f"Could not load comments for task: {task_id}."}, status=500)

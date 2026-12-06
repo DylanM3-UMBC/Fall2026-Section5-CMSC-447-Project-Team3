@@ -24,13 +24,13 @@ this is the method called to
 2.) create a new comment for a signed in user
 """
 
-
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
-@login_required
+# @login_required
 @require_supabase_user
 def tasks(request):
     user_id = request.supabase_user.id
+
     # print(f"POST Task | raw request: {request}")
 
     if request.method == "GET":
