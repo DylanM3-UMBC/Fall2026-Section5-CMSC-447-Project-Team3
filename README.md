@@ -73,9 +73,9 @@ python backend/manage.py runserver 127.0.0.1:8000
 
 Keep both terminals running while testing; press `Ctrl+C` in each to stop. These instructions target browser testing on the same computer. CORS is configured for frontend port **8081**.
 
-For signup testing, the Supabase profile-creation trigger must be installed, and `http://localhost:8081/login` must be allowed under **Authentication → URL Configuration → Redirect URLs**. Django migrations initialize its local SQLite tables; they do not install the Supabase trigger.
+For signup testing, the Supabase profile-creation trigger must be installed. Under **Supabase Authentication → URL Configuration → Redirect URLs**, allow `http://localhost:8081/login` for email confirmation and `http://localhost:8081/reset_password` for password recovery. The reset email is requested through Django; after opening its link, the app sets the new password through Supabase Auth. If the frontend uses another origin, set `FRONTEND_RESET_URL` in `.env` to the matching `/reset_password` URL and allow that URL in Supabase. A native development build can use the `team3project://reset_password` redirect; allow it in Supabase too. Django migrations initialize local SQLite tables, not Supabase Auth.
 
-Authentication is connected to Django and Supabase. **Go To My Projects** opens the new project workspace from main; its projects and annotations are currently kept only in memory. The Django project endpoints and frontend request helper are preserved, but connecting them to this new flow is the next step.
+Authentication and the project/floor/task API are connected to Django and Supabase. Sheet markups that are not tasks are still local to the current app session.
 
 ## Additional information
 

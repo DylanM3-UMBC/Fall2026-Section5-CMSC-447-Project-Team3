@@ -1,4 +1,5 @@
 const { getDefaultConfig } = require('expo/metro-config');
+const path = require('node:path');
 
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname);
@@ -10,7 +11,7 @@ config.resolver.blockList = [
 ];
 
 const ALIASES = {
-  tslib: 'tslib/tslib.es6.js',
+  tslib: path.join(path.dirname(require.resolve('tslib')), 'tslib.es6.js'),
 };
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {

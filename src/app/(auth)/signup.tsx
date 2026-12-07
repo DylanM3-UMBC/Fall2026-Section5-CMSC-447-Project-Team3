@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { signupBackground } from "@/lib/authBackground";
 
 export default function SignUpScreen() {
     const [showPreview, setShowPreview] = useState(false);
@@ -35,7 +36,7 @@ export default function SignUpScreen() {
     return (
         <SafeAreaView edges={["top", "bottom"]} style={styles.container}>
             <Image
-                source={require("../../../assets/images/Cityscape.gif")}
+                source={signupBackground}
                 resizeMode="cover"
                 style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]}
             />

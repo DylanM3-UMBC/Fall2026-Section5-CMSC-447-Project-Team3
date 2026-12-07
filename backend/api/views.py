@@ -20,6 +20,10 @@ from .auth import require_supabase_user
 from .supabase_client import supabase, supabase_admin
 
 FRONTEND_LOGIN_URL = "http://localhost:8081/login"
+FRONTEND_RESET_URL = os.environ.get(
+    "FRONTEND_RESET_URL", "http://localhost:8081/reset_password"
+)
+
 FILE_SIZE_LIMIT = 10 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
@@ -162,6 +166,40 @@ def login(request):
             {"error": "Sign-in is temporarily unavailable."},
             status=503,
         )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def forgot_password(request):
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Invalid JSON."}, status=400)
+
+    email = data.get("email") if isinstance(data, dict) else None
+    if not isinstance(email, str) or not email.strip():
+        return JsonResponse({"error": "Email is required."}, status=400)
+    platform = data.get("platform", "web")
+    if platform not in ("web", "native"):
+        return JsonResponse({"error": "Invalid platform."}, status=400)
+
+    try:
+        supabase.auth.reset_password_for_email(
+            email.strip().lower(),
+            {"redirect_to": FRONTEND_RESET_URL},
+        )
+    except AuthApiError:
+        logger.exception("Could not request password reset")
+        return JsonResponse({"error": "Could not send a reset link. Try again later."}, status=503)
+    except Exception:
+        logger.exception("Password reset service unavailable")
+        return JsonResponse({"error": "Password reset is temporarily unavailable."}, status=503)
+
+    response = JsonResponse({
+        "message": "If an account exists for this email, a reset link is on its way."
+    })
+    response["Cache-Control"] = "no-store"
+    return response
     
 
 

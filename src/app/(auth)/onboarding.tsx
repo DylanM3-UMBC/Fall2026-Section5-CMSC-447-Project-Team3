@@ -5,6 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { signupBackground } from "@/lib/authBackground";
 import { API_URL } from "../../lib/supabase";
 
 
@@ -180,7 +181,7 @@ export default function onBoardingScreen() {
     return (
         <SafeAreaView edges={["top", "bottom"]} style={styles.container}>
             <Image
-                source={require("../../../assets/images/Cityscape.gif")}
+                source={signupBackground}
                 resizeMode="cover"
                 style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]}
             />

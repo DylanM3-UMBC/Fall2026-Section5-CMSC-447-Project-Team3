@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { loginBackground } from "@/lib/authBackground";
 
 interface UserProfile {
   email: string;
@@ -82,7 +83,7 @@ export default function LoginScreen() {
     return (
         <SafeAreaView edges={["top", "bottom"]} style={styles.container}>
             <Image
-                source={require("../../../assets/images/giphy.gif")}
+                source={loginBackground}
                 resizeMode="cover"
                 style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]}
             />

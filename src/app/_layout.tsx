@@ -49,6 +49,7 @@ export default function RootLayout() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="reset_password" options={{ orientation: "portrait" }} />
       <Stack.Protected guard={session !== null} redirectTo="/login">
         <Stack.Screen name="(tabs)" options={{ orientation: "landscape" }} />
       </Stack.Protected>

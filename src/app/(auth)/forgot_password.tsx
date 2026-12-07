@@ -1,7 +1,7 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
+import { API_URL } from '../../lib/supabase';
 import {
-    Alert,
     Platform,
     ScrollView,
     StyleSheet,
@@ -14,21 +14,43 @@ import {
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
-  const handleSendResetLink = () => {
+  const handleSendResetLink = async () => {
+    if (sending) return;
     const trimmedEmail = email.trim().toLowerCase();
+    setErrorMessage('');
 
     if (!trimmedEmail) {
-      Alert.alert('Missing Email', 'Please enter your UMBC email address.');
+      setErrorMessage('Please enter your email address.');
       return;
     }
 
     if (!trimmedEmail.includes('@') || !trimmedEmail.includes('.')) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      setErrorMessage('Please enter a valid email address.');
       return;
     }
 
-    setIsSubmitted(true);
+    setSending(true);
+    try {
+      const response = await fetch(`${API_URL}/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: trimmedEmail,
+          platform: Platform.OS === 'web' ? 'web' : 'native',
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not send reset link.');
+      setEmail(trimmedEmail);
+      setIsSubmitted(true);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not send reset link.');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -72,9 +94,11 @@ export default function ForgotPasswordScreen() {
             <TouchableOpacity
               style={styles.primaryButton}
               onPress={handleSendResetLink}
+              disabled={sending}
             >
-              <Text style={styles.primaryButtonText}>Send Reset Link</Text>
+              <Text style={styles.primaryButtonText}>{sending ? 'Sending...' : 'Send Reset Link'}</Text>
             </TouchableOpacity>
+            {errorMessage ? <Text style={styles.description}>{errorMessage}</Text> : null}
           </>
         ) : (
           <View style={styles.successBox}>
