@@ -7,7 +7,8 @@ from django.http import JsonResponse
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from supabase_auth.errors import AuthApiError
 from django.contrib.auth.models import User
-from api.views import tasks, comments,
+from .views import tasks, comments, all_projects_in_system, login, signup, all_projects_in_system
+from .views import active_project_by_name, projects, project_floors
 
 from .auth import require_supabase_user
 
@@ -68,7 +69,7 @@ class RequestAuthenticationTests(SimpleTestCase):
 class TestTasks(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user = User.objects.create_user(username="Tester", password="123")
+        cls.user = User.objects.create_user(username="tester@umbc.edu", password="123")
         cls.project_name = "test_project"
         cls.project_desc = "test_project_desc"
         cls.created_by = "test_user@umbc.edu"
@@ -272,7 +273,7 @@ class TestTasks(TestCase):
 class TestComments(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user = User.objects.create_user(username="Tester", password="123")
+        cls.user = User.objects.create_user(username="tester@umbc.edu", password="123")
         cls.project_name = "test_project"
         cls.project_desc = "test_project_desc"
         cls.task_id = 1
@@ -457,7 +458,7 @@ class TestComments(TestCase):
 class TestDelete(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user = User.objects.create_user(username="Tester", password="123")
+        cls.user = User.objects.create_user(username="tester@umbc.edu", password="123")
         cls.project_name = "test_project"
         cls.project_desc = "test_project_desc"
         cls.task_id = 1
@@ -698,7 +699,7 @@ class TestDelete(TestCase):
 class TestEdit(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user = User.objects.create_user(username="Tester", password="123")
+        cls.user = User.objects.create_user(username="tester@umbc.edu", password="123")
         cls.project_name = "test_project"
         cls.project_desc = "test_project_desc"
         cls.task_id = 1
@@ -879,12 +880,78 @@ class TestEdit(TestCase):
         self.assertNotEqual(set(data[0].keys()), required_keys)
         self.assertNotEqual(set(data[0].values()), required_values)
 
+class TestLogin(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="tester@umbc.edu", email="tester@umbc.edu", password="123")
+
+    @patch("api.views.create_client")
+    def test_login_valid(self, mock_create_client):
+        mock_create_client.return_value.auth.get_user.return_value = SimpleNamespace(id="uuid-dohRAY-123", email=self.user.email)
+
+        response = self.client.post(
+            "/api/login/",
+            HTTP_AUTHORIZATION="Bearer test-token"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("POST", response.headers["Allow"])
+
+    @patch("api.views.create_client")
+    def test_login_invalid(self, mock_create_client):
+        mock_create_client.return_value.auth.get_user.return_value = SimpleNamespace(user=SimpleNamespace(id="dohRAY-123", email="tester@umbc.edu"))
+
+        response = self.client.post(
+            "/api/login/",
+            HTTP_AUTHORIZATION="Bearer bad-token"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("POST", response.headers["Allow"])
+
+class TestProjects(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="tester@umbc.edu", email="tester@umbc.edu", password="123")
+        cls.project_name = "test_project"
+        cls.project_desc = "test_project_desc"
+        cls.task_id = 1
+        cls.created_by = "test_user@umbc.edu"
+        cls.created_on = datetime.datetime.now(datetime.timezone.utc)
+        cls.modified_on = datetime.datetime.now(datetime.timezone.utc)
+        cls.comment_id = 1
+        cls.is_active_true = True
+        cls.is_active_false = False
+        cls.is_superuser_true = True # future implementation
+        cls.is_superuser_false = False # future implementation
+        cls.factory = RequestFactory()
+
+    @patch("api.views.supabase_admin")
+    def test_projects_getall_valid(self, mock_supabase):
+        payload = {
+            "project": "fakeProject"
+        }
+        mock_supabase.table.return_value.select.return_value.execute.return_value.data = [payload]
+
+        request = self.factory.post("/api/project/", data=json.dumps(payload), content_type="application/json",)
+        response = all_projects_in_system(request)
+        data = json.loads(response.content)
+        required_keys = {
+            "project"
+        }
+        required_values = {
+            "fakeProject"
+        }
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("POST", response.headers["Allow"])
+        self.assertNotEqual(set(data[0].keys()), required_keys)
+        self.assertNotEqual(set(data[0].values()), required_values)
+
 
 # # Future Implementation
 # class TestPassword(TestCase):
 #     @classmethod
 #     def setUpTestData(cls):
-#         cls.user = User.objects.create_user(username="Tester", password="123")
+#         cls.user = User.objects.create_user(username="tester@umbc.edu", password="123")
 #         cls.factory = RequestFactory()
 #
 #     def test_password_change(self):
