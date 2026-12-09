@@ -424,6 +424,20 @@ def projects(request):
     # print(f"POST Project | raw request: {request}")
 
     if request.method == "GET":
+        week_start = week_end = None
+        if request.GET.get("week_start") or request.GET.get("week_end"):
+            try:
+                week_start = datetime.datetime.fromisoformat(request.GET["week_start"])
+                week_end = datetime.datetime.fromisoformat(request.GET["week_end"])
+                if (
+                    week_start.tzinfo is None
+                    or week_end.tzinfo is None
+                    or not week_start < week_end
+                    or week_end - week_start > datetime.timedelta(days=8)
+                ):
+                    raise ValueError
+            except (KeyError, ValueError):
+                return JsonResponse({"error": "Invalid week range."}, status=400)
         try:
             result = (
                 supabase_admin.table("project")
@@ -433,6 +447,7 @@ def projects(request):
                 .execute()
             )
             projects = [{**project, "is_owner": True} for project in (result.data or [])]
+            owned_ids = {project["project_id"] for project in projects}
             profile = (
                 supabase_admin.table("profile")
                 .select("id")
@@ -448,7 +463,6 @@ def projects(request):
                     .eq("is_active", True)
                     .execute()
                 ).data or []
-                owned_ids = {project["project_id"] for project in projects}
                 shared_ids = list({share["project_id"] for share in shares} - owned_ids)
                 if shared_ids:
                     shared_projects = (
@@ -462,6 +476,7 @@ def projects(request):
             project_ids = [project["project_id"] for project in projects]
             sheet_counts = {project_id: 0 for project_id in project_ids}
             task_counts = {project_id: 0 for project_id in project_ids}
+            weekly_task_created_on = []
 
             if project_ids:
                 floors = (
@@ -480,22 +495,30 @@ def projects(request):
                 if floor_projects:
                     tasks = (
                         supabase_admin.table("task")
-                        .select("floor_id")
+                        .select("floor_id,created_on")
                         .in_("floor_id", list(floor_projects))
                         .eq("is_active", True)
                         .execute()
                     ).data or []
                     for task in tasks:
                         task_counts[floor_projects[task["floor_id"]]] += 1
+                        created_on = task.get("created_on")
+                        if week_start and created_on and floor_projects[task["floor_id"]] in owned_ids:
+                            created_at = datetime.datetime.fromisoformat(created_on.replace("Z", "+00:00"))
+                            if week_start <= created_at < week_end:
+                                weekly_task_created_on.append(created_on)
 
-            return JsonResponse({"projects": [
+            payload = {"projects": [
                 {
                     **project,
                     "sheet_count": sheet_counts[project["project_id"]],
                     "task_count": task_counts[project["project_id"]],
                 }
                 for project in projects
-            ]})
+            ]}
+            if week_start:
+                payload["weekly_task_created_on"] = weekly_task_created_on
+            return JsonResponse(payload)
         except Exception:
             logger.exception("Could not load projects")
             return JsonResponse(

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ImageStyle, Modal, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { showImagePicker } from '../../../components/imageProfilePicker';
 import AppHeader from '../../../components/AppHeader';
-import WeeklyTaskChart from '../../../components/weeklyTaskChart';
+import WeeklyTaskChart, { TaskDataPoint } from '../../../components/weeklyTaskChart';
 import { useUser } from '../../../hooks/useUser';
 import { authenticatedFetch } from '../../lib/api';
 import { imageFormData } from '../../lib/profileImage';
@@ -66,15 +66,27 @@ interface DashboardStyles {
   editText: TextStyle;
 }
 
-const myWeeklyTasks = [
-  { day: 'Mon', tasks: 0 },
-  { day: 'Tue', tasks: 0 },
-  { day: 'Wed', tasks: 0 },
-  { day: 'Thu', tasks: 0 },
-  { day: 'Fri', tasks: 0 },
-  { day: 'Sat', tasks: 0 },
-  { day: 'Sun', tasks: 0 },
-];
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function currentWeekBounds() {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  return { start, end };
+}
+
+function weeklyTaskCounts(createdOn: string[], start: Date, end: Date): TaskDataPoint[] {
+  const counts = WEEK_DAYS.map(() => 0);
+  for (const timestamp of createdOn) {
+    const date = new Date(timestamp);
+    if (date >= start && date < end) {
+      counts[(date.getDay() + 6) % 7] += 1;
+    }
+  }
+  return WEEK_DAYS.map((day, index) => ({ day, tasks: counts[index] }));
+}
 
 const SIDEBAR_DATA = [
   { title: 'UMBC Campus', icon: '🎓' },
@@ -89,6 +101,9 @@ export default function Index() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('Your Projects');
   const [projects, setProjects] = useState<DashboardProject[]>([]);
+  const [weeklyTasks, setWeeklyTasks] = useState<TaskDataPoint[]>(
+    WEEK_DAYS.map((day) => ({ day, tasks: 0 }))
+  );
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [profileImage, setProfileImage] = useState<string | null>(null);
@@ -109,10 +124,18 @@ export default function Index() {
     setProjectsError('');
     const loadProjects = async () => {
       try {
-        const response = await authenticatedFetch('/projects');
+        const { start, end } = currentWeekBounds();
+        const weekQuery = new URLSearchParams({
+          week_start: start.toISOString(),
+          week_end: end.toISOString(),
+        });
+        const response = await authenticatedFetch(`/projects?${weekQuery.toString()}`);
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Could not load projects.');
-        if (active) setProjects(data.projects);
+        if (active) {
+          setProjects(data.projects);
+          setWeeklyTasks(weeklyTaskCounts(data.weekly_task_created_on ?? [], start, end));
+        }
       } catch (error) {
         if (active) setProjectsError(error instanceof Error ? error.message : 'Could not load projects.');
       } finally {
@@ -260,12 +283,16 @@ export default function Index() {
 
                   {activeTab === 'Your Projects' && (
                     <View style={styles.chartCardContainer}>
-                      <WeeklyTaskChart
-                        data={myWeeklyTasks}
-                        height={240}
-                        lineColor="#F8B125" //10B981
-                        pointColor="#000000"
-                      />
+                      {projectsLoading ? <ActivityIndicator color="#F8B125" /> : projectsError ? (
+                        <Text style={styles.placeholderText_Project}>{projectsError}</Text>
+                      ) : (
+                        <WeeklyTaskChart
+                          data={weeklyTasks}
+                          height={240}
+                          lineColor="#F8B125"
+                          pointColor="#000000"
+                        />
+                      )}
                     </View>
                   )}
                   <View style={styles.projectList}>

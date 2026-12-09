@@ -8,24 +8,14 @@ export interface TaskDataPoint {
 }
 
 interface WeeklyTaskChartProps {
-  data?: TaskDataPoint[];
+  data: TaskDataPoint[];
   height?: number;
   lineColor?: string;
   pointColor?: string;
 }
 
-const DEFAULT_DATA: TaskDataPoint[] = [
-  { day: 'Mon', tasks: 4 },
-  { day: 'Tue', tasks: 7 },
-  { day: 'Wed', tasks: 5 },
-  { day: 'Thu', tasks: 10 },
-  { day: 'Fri', tasks: 8 },
-  { day: 'Sat', tasks: 3 },
-  { day: 'Sun', tasks: 6 },
-];
-
 export const WeeklyTaskChart: React.FC<WeeklyTaskChartProps> = ({
-  data = DEFAULT_DATA,
+  data,
   height = 220,
   lineColor = '#4F46E5',
   pointColor = '#4F46E5',
@@ -64,7 +54,7 @@ export const WeeklyTaskChart: React.FC<WeeklyTaskChartProps> = ({
 
   return (
     <View style={styles.wrapper} onLayout={handleLayout}>
-      <Text style={styles.title}>Project Tasks</Text>
+      <Text style={styles.title}>Active Tasks Added This Week</Text>
 
       {containerWidth > 0 && (
         <Svg width={containerWidth} height={height}>
@@ -133,6 +123,9 @@ export const WeeklyTaskChart: React.FC<WeeklyTaskChartProps> = ({
           ))}
         </Svg>
       )}
+      {data.every((point) => point.tasks === 0) && (
+        <Text style={styles.empty}>No active tasks added this week.</Text>
+      )}
     </View>
   );
 };
@@ -155,6 +148,11 @@ const styles = StyleSheet.create({
     color: '#111827',
     marginLeft: 16,
     marginBottom: 8,
+  },
+  empty: {
+    color: '#6B7280',
+    fontSize: 13,
+    marginLeft: 16,
   },
 });
 
