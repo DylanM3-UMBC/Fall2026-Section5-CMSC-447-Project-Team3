@@ -1,27 +1,23 @@
 import { supabase } from "@/lib/supabase";
 import { Ionicons } from "@expo/vector-icons";
-import type { User } from "@supabase/supabase-js";
-import { useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useUser } from "../hooks/useUser";
 
-export default function ProfileMenu() {
+export default function ProfileMenu({ avatarUri }: { avatarUri?: string | null }) {
   const [open, setOpen] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
   const insets = useSafeAreaInsets();
-
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => setUser(session?.user ?? null),
-    );
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const name = [user?.user_metadata.first_name, user?.user_metadata.last_name]
-    .filter((part) => typeof part === "string" && part.trim())
-    .join(" ") || user?.email || "Your account";
+  const router = useRouter();
+  const { user, name } = useUser();
+  const imageUri = [avatarUri, user?.user_metadata?.avatar_url, user?.user_metadata?.picture]
+    .find((value): value is string => typeof value === "string" && value.length > 0);
+  const initials = name === "Your account"
+    ? "?"
+    : name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 
   const signOut = async () => {
     if (signingOut) return;
@@ -30,6 +26,7 @@ export default function ProfileMenu() {
     try {
       const { error } = await supabase.auth.signOut({ scope: "local" });
       if (error) throw error;
+      setOpen(false);
       // The root layout automatically returns to the auth screens.
     } catch {
       setError("Could not sign out. Please try again.");
@@ -47,7 +44,11 @@ export default function ProfileMenu() {
         style={styles.iconButton}
         onPress={() => { setError(""); setOpen(true); }}
       >
-        <Text style={{color: '#FFFFFF', fontSize: 16, fontWeight: '500',}}>Settings</Text>
+        {imageUri ? (
+          <Image source={{ uri: imageUri }} style={styles.avatarImage} />
+        ) : (
+          <Text style={styles.avatarInitials}>{initials}</Text>
+        )}
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -60,12 +61,23 @@ export default function ProfileMenu() {
           />
           <View style={[styles.menu, { marginTop: insets.top + 64 }]} accessibilityViewIsModal>
             <View style={styles.menuHeader}>
-              <Text style={styles.heading}>Profile</Text>
+              <Text style={styles.heading}>Account</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Close profile menu" onPress={() => setOpen(false)} style={styles.closeButton}>
                 <Ionicons name="close" size={22} color="#333" />
               </Pressable>
             </View>
             <Text style={styles.name}>{name}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setOpen(false);
+                router.push("/my_profile");
+              }}
+              style={styles.menuItem}
+            >
+              <Ionicons name="person-outline" size={20} color="#222" />
+              <Text style={styles.menuItemText}>Profile & preferences</Text>
+            </Pressable>
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             <Pressable
               accessibilityRole="button"
@@ -85,13 +97,17 @@ export default function ProfileMenu() {
 }
 
 const styles = StyleSheet.create({
-  iconButton: { justifyContent: 'center', alignItems: 'center', position: 'relative', },
+  iconButton: { width: 40, height: 40, borderRadius: 20, justifyContent: "center", alignItems: "center", overflow: "hidden", backgroundColor: "#F8B125" },
+  avatarImage: { width: 40, height: 40, borderRadius: 20 },
+  avatarInitials: { color: "#111", fontSize: 15, fontWeight: "700" },
   overlay: { flex: 1, alignItems: "flex-end", backgroundColor: "rgba(0,0,0,0.2)" },
   menu: { width: 280, maxWidth: "90%", marginRight: 16, padding: 20, backgroundColor: "white", borderRadius: 12, elevation: 8, boxShadow: "0 4px 20px rgba(0,0,0,0.18)" },
   menuHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   heading: { fontSize: 14, color: "#666" },
   closeButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  name: { fontSize: 18, fontWeight: "600", color: "#222", marginBottom: 24 },
+  name: { fontSize: 18, fontWeight: "600", color: "#222", marginBottom: 18 },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, marginBottom: 12 },
+  menuItemText: { color: "#222", fontSize: 16 },
   error: { color: "#a32121", marginBottom: 12 },
   signOut: { flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: "#eee", paddingTop: 16, minHeight: 44 },
   signOutText: { color: "#a32121", fontSize: 16, fontWeight: "600" },

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { Link } from 'expo-router';
 import { FlatList, Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from "react-native";
 import { EmptyPlaceholder, FileCard, PickerWrapper, UploadedFile } from '../../../components/pdfprojectItemComponent';
+import ProfileMenu from '../../../components/ProfileMenu';
 
 
 const current = new Date();
@@ -73,10 +75,15 @@ export default function my_task_summary() {
             <View style={styles.stickyHeaderWrapper}>
               <View style={styles.topNavbar}>
                 <View style={styles.innerNavbar}>
-                  <Image 
-                    source={require("../../../assets/images/myumbclogo.png")} 
-                    style={styles.navLogo} 
-                  />
+                  <Link href="/" asChild>
+                    <TouchableOpacity accessibilityLabel="Go to dashboard">
+                      <Image
+                        source={require("../../../assets/images/myumbclogo.png")}
+                        style={styles.navLogo}
+                      />
+                    </TouchableOpacity>
+                  </Link>
+                  <ProfileMenu />
                 </View>
               </View>
             </View>
@@ -176,15 +183,15 @@ const createStyles = (width: number): DashboardStyles => {
     },
     innerNavbar: {
       width: contentWidth,
+      height: 52,
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
       paddingHorizontal: 15,
     },
     navLogo: {
-      position: 'absolute',
-      left: -500,
-      width: "100%",
-      height: 50,
+      width: 136,
+      height: 48,
       resizeMode: 'contain',
     },
     mainScroll: {

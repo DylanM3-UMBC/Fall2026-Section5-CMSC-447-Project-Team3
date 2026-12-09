@@ -49,6 +49,8 @@ interface DashboardStyles {
   navItem: ViewStyle;
 
   navLogo: ImageStyle;
+  navLogoButton: ViewStyle;
+  navLinksContent: ViewStyle;
   profileBannerImage: ImageStyle
   profileImage: ImageStyle;   
 
@@ -78,7 +80,7 @@ const myWeeklyTasks = [
 ];
 
 const NAV_ITEMS = [
-  { label: 'Profile', route: '/my_profile' },
+  { label: 'Dashboard', route: '/' },
   { label: 'My Projects', route: '/my_projects_page' },
   { label: 'Task Summary Reports', route: '/my_task_summary' },
 ] as const;
@@ -158,13 +160,21 @@ export default function Index() {
           <View style={styles.stickyHeaderWrapper}>
             <View style={styles.topNavbar}>
               <View style={styles.innerNavbar}>
-                <Image 
-                  source={require("../../../assets/images/myumbclogo.png")} 
-                  style={styles.navLogo} 
-                />
+                <Link href="/" asChild>
+                  <TouchableOpacity style={styles.navLogoButton} accessibilityLabel="Go to dashboard">
+                    <Image
+                      source={require("../../../assets/images/myumbclogo.png")}
+                      style={styles.navLogo}
+                    />
+                  </TouchableOpacity>
+                </Link>
 
-
-                <View style={styles.navLinks}>
+                <ScrollView
+                  horizontal
+                  style={styles.navLinks}
+                  contentContainerStyle={styles.navLinksContent}
+                  showsHorizontalScrollIndicator={false}
+                >
                   {NAV_ITEMS.map((item) => (
                     <Link key={item.label} href={item.route} asChild>
                       <TouchableOpacity>
@@ -172,9 +182,9 @@ export default function Index() {
                       </TouchableOpacity>
                     </Link>
                   ))}
-                  <View style={styles.navItem}>
-                    <ProfileMenu />
-                  </View>
+                </ScrollView>
+                <View style={styles.navItem}>
+                  <ProfileMenu avatarUri={profileImage} />
                 </View>
                 
               </View>
@@ -354,6 +364,7 @@ const createStyles = (width: number): DashboardStyles => {
     },
     innerNavbar: {
       width: contentWidth,
+      height: 52,
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 15,
@@ -365,11 +376,14 @@ const createStyles = (width: number): DashboardStyles => {
       borderRadius: 8,
     },
     navLogo: {
-      position: 'absolute',
-      left: -500,
-      width: "100%",
-      height: 50,
+      width: 136,
+      height: 48,
       resizeMode: 'contain',
+    },
+    navLogoButton: {
+      width: 136,
+      height: 52,
+      justifyContent: 'center',
     },
     mainScroll: {
       flex: 1,
@@ -612,11 +626,15 @@ const createStyles = (width: number): DashboardStyles => {
       fontSize: 24,
     },
     navLinks: {
-      position: 'absolute',
-      right: "40%",
+      flex: 1,
+      marginLeft: 18,
+      marginRight: 16,
+    },
+    navLinksContent: {
       flexDirection: 'row',
-      gap: 40,
+      gap: 24,
       alignItems: 'center',
+      paddingRight: 4,
     },
     navText: {
       color: '#FFFFFF',

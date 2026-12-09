@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
     Alert,
@@ -14,6 +15,7 @@ import {
 import { useUser } from '../../../hooks/useUser';
 
 export default function ProfileScreen() {
+    const router = useRouter();
     // Template for the profile screen with sections for profile settings, contact information, password change, and account preferences.
     // Profile Details State
     const { user, name } = useUser();
@@ -104,6 +106,9 @@ export default function ProfileScreen() {
 
     return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <TouchableOpacity onPress={() => router.replace('/')} accessibilityRole="button">
+            <Text style={styles.backLink}>← Dashboard</Text>
+        </TouchableOpacity>
         {/* Page Header */}
         <View style={styles.headerBanner}>
         <View style={styles.avatar}>
@@ -294,6 +299,11 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     gap: 18,
+  },
+  backLink: {
+    color: '#222',
+    fontSize: 16,
+    fontWeight: '600',
   },
   headerBanner: {
     flexDirection: 'row',

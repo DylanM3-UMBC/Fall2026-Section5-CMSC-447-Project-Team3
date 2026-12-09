@@ -25,6 +25,7 @@ import { authenticatedFetch } from '../../lib/api';
 import { MAX_FILE_SIZE } from '../../lib/supabase';
 
 import ShareProjectModal from '../../../components/ShareProjectModal';
+import ProfileMenu from '../../../components/ProfileMenu';
 
 type SavedFloor = {
   floor_id: number;
@@ -532,6 +533,7 @@ export default function my_projects_page() {
             >
               <Text style={styles.uploadBtnText}>+ Upload PDF</Text>
             </TouchableOpacity>
+            <ProfileMenu />
           </View>
 
           {pendingMobilePdf && (
@@ -692,15 +694,18 @@ export default function my_projects_page() {
               </Text>
             </View>
 
-            <TouchableOpacity
-              style={styles.uploadBtn}
-              onPress={() => {
-                setNewProjectName('');
-                setIsNewProjectModalOpen(true);
-              }}
-            >
-              <Text style={styles.uploadBtnText}>+ New Project</Text>
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.uploadBtn}
+                onPress={() => {
+                  setNewProjectName('');
+                  setIsNewProjectModalOpen(true);
+                }}
+              >
+                <Text style={styles.uploadBtnText}>+ New Project</Text>
+              </TouchableOpacity>
+              <ProfileMenu />
+            </View>
           </View>
         </View>
         {/* Full-Width Banner with Centered Search Bar */}
