@@ -49,7 +49,7 @@ In a second terminal, start from the repository root. Set up Python dependencies
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install django django-cors-headers python-dotenv supabase
+python -m pip install django django-cors-headers python-dotenv supabase pypdf
 ```
 
 Create a `.env` file in the **repository root** (beside `package.json`, not inside `backend/`) with your Supabase project values:
