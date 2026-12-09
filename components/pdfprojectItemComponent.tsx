@@ -64,9 +64,6 @@ export function FileCard({ item, onDelete }: { item: UploadedFile; onDelete: (id
 
       {isMenuOpen && (
         <View style={styles.actionRow}>
-          <TouchableOpacity style={styles.actionButton} onPress={() => { console.log(`Shared: ${item.name}`); setIsMenuOpen(false); }}>
-            <Text style={styles.shareText}>🔗 Share</Text>
-          </TouchableOpacity>
           <TouchableOpacity style={[styles.actionButton, styles.deleteButtonBorder]} onPress={() => { onDelete(item.id); setIsMenuOpen(false); }}>
             <Text style={styles.deleteText}>🗑️ Delete</Text>
           </TouchableOpacity>
