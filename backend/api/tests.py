@@ -81,7 +81,7 @@ class FloorTaskTests(SimpleTestCase):
             result.execute.return_value = SimpleNamespace(data=data)
             return result
 
-        project = query([{"project_id": 1}])
+        project = query([{"project_id": 1, "created_by": "verified-user"}])
         floor = query([{"floor_id": 2}])
         existing = query([])
         inserted = query([{"task_id": 7}])

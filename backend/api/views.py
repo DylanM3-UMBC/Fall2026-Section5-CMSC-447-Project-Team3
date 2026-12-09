@@ -29,6 +29,43 @@ FILE_SIZE_LIMIT = 10 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 
+def accessible_project(project_id, user_id):
+    """Return an active project when the user owns it or has an active share."""
+    result = (
+        supabase_admin.table("project")
+        .select("project_id,created_by")
+        .eq("project_id", project_id)
+        .eq("is_active", True)
+        .limit(1)
+        .execute()
+    )
+    if not result.data:
+        return None
+    project = result.data[0]
+    if project["created_by"] == user_id:
+        return project
+
+    profile = (
+        supabase_admin.table("profile")
+        .select("id")
+        .eq("user_record", user_id)
+        .limit(1)
+        .execute()
+    )
+    if not profile.data:
+        return None
+    share = (
+        supabase_admin.table("shared_project")
+        .select("shared_project_id")
+        .eq("project_id", project_id)
+        .eq("shared_user_profile_id", profile.data[0]["id"])
+        .eq("is_active", True)
+        .limit(1)
+        .execute()
+    )
+    return project if share.data else None
+
+
 """
 this is the method called to sign up a new user
 """
@@ -287,7 +324,33 @@ def projects(request):
                 .eq("is_active", True)
                 .execute()
             )
-            projects = result.data or []
+            projects = [{**project, "is_owner": True} for project in (result.data or [])]
+            profile = (
+                supabase_admin.table("profile")
+                .select("id")
+                .eq("user_record", user_id)
+                .limit(1)
+                .execute()
+            )
+            if profile.data:
+                shares = (
+                    supabase_admin.table("shared_project")
+                    .select("project_id")
+                    .eq("shared_user_profile_id", profile.data[0]["id"])
+                    .eq("is_active", True)
+                    .execute()
+                ).data or []
+                owned_ids = {project["project_id"] for project in projects}
+                shared_ids = list({share["project_id"] for share in shares} - owned_ids)
+                if shared_ids:
+                    shared_projects = (
+                        supabase_admin.table("project")
+                        .select("*")
+                        .in_("project_id", shared_ids)
+                        .eq("is_active", True)
+                        .execute()
+                    ).data or []
+                    projects.extend({**project, "is_owner": False} for project in shared_projects)
             project_ids = [project["project_id"] for project in projects]
             sheet_counts = {project_id: 0 for project_id in project_ids}
             task_counts = {project_id: 0 for project_id in project_ids}
@@ -394,6 +457,110 @@ def projects(request):
     return JsonResponse({"project": result.data[0]}, status=201)
 
 
+@require_http_methods(["GET"])
+@require_supabase_user
+def search_profiles(request):
+    name = request.GET.get("name", "").strip()
+    if len(name) < 2:
+        return JsonResponse({"error": "Enter at least two characters."}, status=400)
+
+    try:
+        matches = {}
+        for column in ("first_name", "last_name"):
+            rows = (
+                supabase_admin.table("profile")
+                .select("id,first_name,last_name,user_record")
+                .ilike(column, f"%{name}%")
+                .limit(10)
+                .execute()
+            ).data or []
+            for row in rows:
+                if row.get("user_record") and row["user_record"] != request.supabase_user.id:
+                    matches[row["id"]] = {
+                        "id": row["id"],
+                        "first_name": row["first_name"],
+                        "last_name": row["last_name"],
+                    }
+        return JsonResponse({"profiles": list(matches.values())[:10]})
+    except Exception:
+        logger.exception("Could not search profiles")
+        return JsonResponse({"error": "Could not search profiles."}, status=500)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@require_supabase_user
+def project_shares(request, project_id):
+    user_id = request.supabase_user.id
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Invalid JSON."}, status=400)
+    profile_id = data.get("profile_id") if isinstance(data, dict) else None
+    if type(profile_id) is not int or profile_id <= 0:
+        return JsonResponse({"error": "Choose a user to share with."}, status=400)
+
+    try:
+        project = (
+            supabase_admin.table("project")
+            .select("project_id")
+            .eq("project_id", project_id)
+            .eq("created_by", user_id)
+            .eq("is_active", True)
+            .limit(1)
+            .execute()
+        )
+        if not project.data:
+            return JsonResponse({"error": "Project not found."}, status=404)
+
+        profile = (
+            supabase_admin.table("profile")
+            .select("id,user_record")
+            .eq("id", profile_id)
+            .limit(1)
+            .execute()
+        )
+        if not profile.data or not profile.data[0].get("user_record"):
+            return JsonResponse({"error": "User not found."}, status=404)
+        if profile.data[0]["user_record"] == user_id:
+            return JsonResponse({"error": "You already own this project."}, status=400)
+
+        existing = (
+            supabase_admin.table("shared_project")
+            .select("shared_project_id,is_active")
+            .eq("project_id", project_id)
+            .eq("shared_user_profile_id", profile_id)
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            share = existing.data[0]
+            if share["is_active"]:
+                return JsonResponse({"message": "Project is already shared with this user."})
+            result = (
+                supabase_admin.table("shared_project")
+                .update({
+                    "is_active": True,
+                    "modified_by": user_id,
+                    "modified_on": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                })
+                .eq("shared_project_id", share["shared_project_id"])
+                .execute()
+            )
+        else:
+            result = supabase_admin.table("shared_project").insert({
+                "project_id": project_id,
+                "shared_user_profile_id": profile_id,
+                "created_by": user_id,
+                "modified_by": user_id,
+                "is_active": True,
+            }).execute()
+        return JsonResponse({"share": result.data[0]}, status=201)
+    except Exception:
+        logger.exception("Could not share project")
+        return JsonResponse({"error": "Could not share project."}, status=500)
+
+
 # function to create and send back floor PDFs
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
@@ -401,20 +568,11 @@ def projects(request):
 def project_floors(request, project_id):
     user_id = request.supabase_user.id
 
-    # making sure the project was created by the user - only users can edit their own projects
     try:
-        project = (
-            supabase_admin.table("project")
-            .select("project_id")
-            .eq("project_id", project_id)
-            .eq("created_by", user_id)
-            .limit(1)
-            .execute()
-        )
-        if not project.data:
+        if not accessible_project(project_id, user_id):
             return JsonResponse({"error": "Project not found."}, status=404)
     except Exception:
-        logger.exception("Could not check project ownership")
+        logger.exception("Could not check project access")
         return JsonResponse({"error": "Could not load project."}, status=500)
 
     if request.method == "GET":
@@ -497,15 +655,7 @@ def project_floors(request, project_id):
 def project_floor(request, project_id, floor_id):
     user_id = request.supabase_user.id
     try:
-        project = (
-            supabase_admin.table("project")
-            .select("project_id")
-            .eq("project_id", project_id)
-            .eq("created_by", user_id)
-            .limit(1)
-            .execute()
-        )
-        if not project.data:
+        if not accessible_project(project_id, user_id):
             return JsonResponse({"error": "Project not found."}, status=404)
 
         floor = (
@@ -534,16 +684,7 @@ def project_floor(request, project_id, floor_id):
 def floor_tasks(request, project_id, floor_id):
     user_id = request.supabase_user.id
     try:
-        project = (
-            supabase_admin.table("project")
-            .select("project_id")
-            .eq("project_id", project_id)
-            .eq("created_by", user_id)
-            .eq("is_active", True)
-            .limit(1)
-            .execute()
-        )
-        if not project.data:
+        if not accessible_project(project_id, user_id):
             return JsonResponse({"error": "Project not found."}, status=404)
         floor = (
             supabase_admin.table("floor")

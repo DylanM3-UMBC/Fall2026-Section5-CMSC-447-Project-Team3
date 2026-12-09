@@ -1,10 +1,11 @@
-import { supabase } from '@/lib/supabase'; // Adjust path to match your project
-import { useState } from 'react';
+import { authenticatedFetch } from '@/lib/api';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -14,10 +15,8 @@ import {
 
 type UserResult = {
   id: number;
-  created_on: string;
   first_name: string;
   last_name: string;
-  user_record: string;
 };
 
 type ShareProjectModalProps = {
@@ -36,50 +35,66 @@ export default function ShareProjectModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [results, setResults] = useState<UserResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
-  // 1. Search by first_name or last_name in your profile table
-  const handleSearch = async (text: string) => {
-    setSearchQuery(text);
-
-    if (text.trim().length < 2) {
+  useEffect(() => {
+    const name = searchQuery.trim();
+    if (!visible || name.length < 2) {
       setResults([]);
+      setSearchError('');
+      setLoading(false);
       return;
     }
-
+    let cancelled = false;
     setLoading(true);
-    // Double-check whether your Supabase table is named 'profile' or 'profiles'
-    const { data, error } = await supabase
-      .from('profile')
-      .select('id, created_on, first_name, last_name, user_record')
-      .or(`first_name.ilike.%${text}%,last_name.ilike.%${text}%`)
-      .limit(10);
+    setSearchError('');
+    const timer = setTimeout(async () => {
+      try {
+        const response = await authenticatedFetch(`/profiles/search?name=${encodeURIComponent(name)}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not search users.');
+        if (!cancelled) setResults(data.profiles);
+      } catch (error) {
+        if (!cancelled) {
+          setResults([]);
+          setSearchError(error instanceof Error ? error.message : 'Could not search users.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, visible]);
 
-    if (error) {
-      console.error('Search error:', error.message);
-    } else {
-      setResults(data || []);
-    }
-    setLoading(false);
-  };
-
-  // 2. Share the project using the selected user's UUID (user_record)
   const handleSelectUser = async (selectedUser: UserResult) => {
+    if (saving) return;
     const fullName =
       [selectedUser.first_name, selectedUser.last_name].filter(Boolean).join(' ') || 'User';
-
-    // Replace 'project_members' and column names with your team's project-sharing table
-    const { error } = await supabase.from('project').insert({
-      project_id: projectId,
-      user_id: selectedUser.user_record,
-    });
-
-    if (error) {
-      Alert.alert('Could Not Share', error.message);
-    } else {
-      Alert.alert('Shared!', `${projectTitle} shared with ${fullName}`);
+    setSaving(true);
+    try {
+      const response = await authenticatedFetch(`/projects/${projectId}/shares`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile_id: selectedUser.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not share project.');
+      const message = data.message || `${projectTitle} shared with ${fullName}`;
+      if (Platform.OS === 'web') window.alert(message);
+      else Alert.alert('Shared!', message);
       setSearchQuery('');
       setResults([]);
       onClose();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not share project.';
+      if (Platform.OS === 'web') window.alert(message);
+      else Alert.alert('Could Not Share', message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -99,7 +114,7 @@ export default function ShareProjectModal({
           <TextInput
             style={styles.searchInput}
             value={searchQuery}
-            onChangeText={handleSearch}
+            onChangeText={setSearchQuery}
             placeholder="Search by first or last name..."
             placeholderTextColor="#777"
             autoCapitalize="none"
@@ -107,7 +122,9 @@ export default function ShareProjectModal({
           />
 
           {/* Results List */}
-          {loading ? (
+          {searchError ? (
+            <Text style={styles.emptyText}>{searchError}</Text>
+          ) : loading ? (
             <ActivityIndicator size="small" color="#FDB515" style={{ marginVertical: 20 }} />
           ) : (
             <FlatList
@@ -132,6 +149,7 @@ export default function ShareProjectModal({
                     </View>
                     <TouchableOpacity
                       style={styles.shareBtn}
+                      disabled={saving}
                       onPress={() => handleSelectUser(item)}
                     >
                       <Text style={styles.shareBtnText}>Share</Text>

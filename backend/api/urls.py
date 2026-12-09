@@ -7,6 +7,8 @@ urlpatterns = [
     path("login", views.login, name="login"),
     path("forgot-password", views.forgot_password, name="forgot-password"),
     path("projects", views.projects, name="projects"),
+    path("profiles/search", views.search_profiles, name="search-profiles"),
+    path("projects/<int:project_id>/shares", views.project_shares, name="project-shares"),
     path(
         "projects/search",
         views.active_project_by_name,

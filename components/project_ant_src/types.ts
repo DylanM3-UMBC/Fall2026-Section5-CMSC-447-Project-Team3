@@ -55,5 +55,6 @@ export interface Project {
   sheets: SheetFile[];
   sheetCount: number;
   taskCount: number;
+  isOwner: boolean;
   nextTaskNumber: number;
 }

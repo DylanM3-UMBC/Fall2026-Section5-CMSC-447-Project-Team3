@@ -95,7 +95,7 @@ async function saveFloorTasks(projectId: string, floorId: string, tasks: TaskPin
 }
 
 export default function my_projects_page() {
-  const [shareModalVisible, setShareModalVisible] = useState(false);
+  const [shareProject, setShareProject] = useState<{ id: string; name: string } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [targetIdVar, setTargetIdVar] = useState<string>(" ");
   const [targetIDTitleVar, setTargetIDTitleVar] = useState<string>(" ");
@@ -249,9 +249,6 @@ export default function my_projects_page() {
     }
   };
 
-  // Share a project from the dashboard
-  const handleShareProject = () => {setShareModalVisible(true);};
-
   // Create a brand new project card starting with nextTaskNumber = 1
   const handleCreateProject = async () => {
     if (!newProjectName.trim()) {
@@ -275,6 +272,7 @@ export default function my_projects_page() {
         sheets: Array.of(),
         sheetCount: 0,
         taskCount: 0,
+        isOwner: true,
         nextTaskNumber: 1,
       };
 
@@ -413,6 +411,7 @@ export default function my_projects_page() {
           sheets: [],
           sheetCount: row.sheet_count,
           taskCount: row.task_count,
+          isOwner: row.is_owner,
           nextTaskNumber: 1,
         })));
         // console.log("loaded projects:", data.projects);
@@ -767,27 +766,32 @@ export default function my_projects_page() {
                       </Text>
 
                       <View style={styles.cardActions}>
-                        <TouchableOpacity
-                          style={styles.shareCardBtn}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            handleShareProject();
-                          }}
-                        >
-                          <Text style={styles.shareCardBtnText}>Share</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={styles.deleteCardBtn}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            setTargetIdVar(item.id);
-                            setTargetIDTitleVar(item.name);
-                            setShowPreview(true);
-                          }}
-                        >
-                          <Text style={styles.deleteCardBtnText}>Delete</Text>
-                        </TouchableOpacity>
+                        {item.isOwner ? (
+                          <>
+                            <TouchableOpacity
+                              style={styles.shareCardBtn}
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                setShareProject({ id: item.id, name: item.name });
+                              }}
+                            >
+                              <Text style={styles.shareCardBtnText}>Share</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.deleteCardBtn}
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                setTargetIdVar(item.id);
+                                setTargetIDTitleVar(item.name);
+                                setShowPreview(true);
+                              }}
+                            >
+                              <Text style={styles.deleteCardBtnText}>Delete</Text>
+                            </TouchableOpacity>
+                          </>
+                        ) : (
+                          <Text style={styles.projectMeta}>Shared with you</Text>
+                        )}
                       </View>
                     </TouchableOpacity>
                   </View>
@@ -869,11 +873,11 @@ export default function my_projects_page() {
         </View>
       </Modal>
       <ShareProjectModal
-      visible={shareModalVisible}
-      onClose={() => setShareModalVisible(false)}
-      projectId="your-project-id"
-      projectTitle="Project"
-    />
+        visible={shareProject !== null}
+        onClose={() => setShareProject(null)}
+        projectId={shareProject?.id ?? ''}
+        projectTitle={shareProject?.name ?? 'Project'}
+      />
     </View>
   );
 }
