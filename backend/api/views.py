@@ -287,7 +287,44 @@ def projects(request):
                 .eq("is_active", True)
                 .execute()
             )
-            return JsonResponse({"projects": result.data})
+            projects = result.data or []
+            project_ids = [project["project_id"] for project in projects]
+            sheet_counts = {project_id: 0 for project_id in project_ids}
+            task_counts = {project_id: 0 for project_id in project_ids}
+
+            if project_ids:
+                floors = (
+                    supabase_admin.table("floor")
+                    .select("floor_id,project_id")
+                    .in_("project_id", project_ids)
+                    .eq("is_active", True)
+                    .execute()
+                ).data or []
+                floor_projects = {}
+                for floor in floors:
+                    project_id = floor["project_id"]
+                    sheet_counts[project_id] += 1
+                    floor_projects[floor["floor_id"]] = project_id
+
+                if floor_projects:
+                    tasks = (
+                        supabase_admin.table("task")
+                        .select("floor_id")
+                        .in_("floor_id", list(floor_projects))
+                        .eq("is_active", True)
+                        .execute()
+                    ).data or []
+                    for task in tasks:
+                        task_counts[floor_projects[task["floor_id"]]] += 1
+
+            return JsonResponse({"projects": [
+                {
+                    **project,
+                    "sheet_count": sheet_counts[project["project_id"]],
+                    "task_count": task_counts[project["project_id"]],
+                }
+                for project in projects
+            ]})
         except Exception:
             logger.exception("Could not load projects")
             return JsonResponse(

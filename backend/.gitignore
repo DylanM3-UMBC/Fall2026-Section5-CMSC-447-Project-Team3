@@ -24,3 +24,4 @@ htmlcov/
 
 # macOS/editor files
 .DS_Store
+local_*

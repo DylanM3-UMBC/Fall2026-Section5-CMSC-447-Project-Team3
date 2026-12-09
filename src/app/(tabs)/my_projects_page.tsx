@@ -45,6 +45,15 @@ function matchSavedFloors(sheets: SheetFile[], floors: SavedFloor[]): SheetFile[
   });
 }
 
+function withSheets(project: Project, sheets: SheetFile[]): Project {
+  return {
+    ...project,
+    sheets,
+    sheetCount: sheets.length,
+    taskCount: sheets.reduce((count, sheet) => count + sheet.pins.length, 0),
+  };
+}
+
 async function savePdfFloors(projectId: string, asset: DocumentPickerAsset): Promise<SavedFloor[]> {
   const form = new FormData();
   if (Platform.OS === 'web') {
@@ -171,11 +180,10 @@ export default function my_projects_page() {
           pins: await loadFloorTasks(activeProjectId, sheet.id),
         })));
         if (!cancelled) setProjects((prev) => prev.map((item) =>
-          item.id === activeProjectId ? {
+          item.id === activeProjectId ? withSheets({
             ...item,
-            sheets: sheetsWithTasks,
             nextTaskNumber: Math.max(1, ...sheetsWithTasks.flatMap((sheet) => sheet.pins.map((pin) => pin.number + 1))),
-          } : item
+          }, sheetsWithTasks) : item
         ));
       } catch (error) {
         if (!cancelled) alert(error instanceof Error ? error.message : 'Could not load floors.');
@@ -229,7 +237,7 @@ export default function my_projects_page() {
 
       setProjects((prev) => prev.map((proj) =>
         proj.id === activeProject.id
-          ? { ...proj, sheets: proj.sheets.filter((s) => s.id !== sheetId) }
+          ? withSheets(proj, proj.sheets.filter((s) => s.id !== sheetId))
           : proj
       ));
       if (activeSheetId === sheetId) setActiveSheetId(null);
@@ -261,10 +269,12 @@ export default function my_projects_page() {
       // console.log(`new project data returned:`, JSON.stringify(data, null, 2))
 
       const newProject: Project = {
-        id: String(data.project.id),
+        id: String(data.project.project_id),
         name: data.project.project_name,
         createdAt: new Date(data.project.created_on).toLocaleDateString(),
         sheets: Array.of(),
+        sheetCount: 0,
+        taskCount: 0,
         nextTaskNumber: 1,
       };
 
@@ -323,7 +333,7 @@ export default function my_projects_page() {
       setProjects((prev) =>
         prev.map((proj) =>
           proj.id === activeProject.id
-            ? { ...proj, sheets: [...proj.sheets, ...sheetsWithIds] }
+            ? withSheets(proj, [...proj.sheets, ...sheetsWithIds])
             : proj
         )
       );
@@ -352,10 +362,10 @@ export default function my_projects_page() {
     setProjects((prev) =>
       prev.map((proj) => {
         if (proj.id !== activeProject.id) return proj;
-        return {
+        return withSheets({
           ...proj,
           nextTaskNumber: updatedNextNumber,
-          sheets: proj.sheets.map((sheet) =>
+        }, proj.sheets.map((sheet) =>
             sheet.id === sheetId
               ? {
                   ...sheet,
@@ -365,8 +375,7 @@ export default function my_projects_page() {
                   boardHeight,
                 }
               : sheet
-          ),
-        };
+          ));
       })
     );
     setActiveSheetId(null);
@@ -402,6 +411,8 @@ export default function my_projects_page() {
           name: row.project_name,
           createdAt: new Date(row.created_on).toLocaleDateString(),
           sheets: [],
+          sheetCount: row.sheet_count,
+          taskCount: row.task_count,
           nextTaskNumber: 1,
         })));
         // console.log("loaded projects:", data.projects);
@@ -426,13 +437,12 @@ export default function my_projects_page() {
           const saved = await saveFloorTasks(activeProject.id, activeSheet.id, nextPins);
           setProjects((prev) => prev.map((project) =>
             project.id === activeProject.id
-              ? {
+              ? withSheets({
                   ...project,
                   nextTaskNumber: Math.max(project.nextTaskNumber, ...saved.map((pin) => pin.number + 1)),
-                  sheets: project.sheets.map((sheet) =>
+                }, project.sheets.map((sheet) =>
                     sheet.id === activeSheet.id ? { ...sheet, pins: saved } : sheet
-                  ),
-                }
+                  ))
               : project
           ));
           return saved;
@@ -448,10 +458,10 @@ export default function my_projects_page() {
           setProjects((prev) =>
             prev.map((proj) =>
               proj.id === activeProject.id
-                ? {
+                ? withSheets({
                     ...proj,
                     nextTaskNumber: updatedNextNumber,
-                    sheets: proj.sheets.map((s) =>
+                  }, proj.sheets.map((s) =>
                       s.id === activeSheet.id
                         ? {
                             ...s,
@@ -462,8 +472,7 @@ export default function my_projects_page() {
                             boardHeight,
                           }
                         : s
-                    ),
-                  }
+                    ))
                 : proj
             )
           );
@@ -541,11 +550,10 @@ export default function my_projects_page() {
                     })));
                     setProjects((prev) => prev.map((proj) =>
                       proj.id === projectId
-                        ? {
+                        ? withSheets({
                             ...proj,
-                            sheets: [...proj.sheets, ...sheetsWithTasks],
                             nextTaskNumber: Math.max(proj.nextTaskNumber, ...sheetsWithTasks.flatMap((sheet) => sheet.pins.map((pin) => pin.number + 1))),
-                          }
+                          }, [...proj.sheets, ...sheetsWithTasks])
                         : proj
                     ));
                     if (remaining?.length) {
@@ -729,10 +737,6 @@ export default function my_projects_page() {
           ) : (
             <View style={styles.projectsGrid}>
               {filteredProjects.map((item) => {
-                const totalTasks = item.sheets.reduce(
-                  (sum, s) => sum + (s.pins?.length || 0),
-                  0
-                );
                 const coverThumbnail = item.sheets.at(0)?.thumbnailUri;
 
                 return (
@@ -747,7 +751,7 @@ export default function my_projects_page() {
                         <View style={styles.projectPlaceholder}>
                           <Text style={styles.projectPlaceholderIcon}>📁</Text>
                           <Text style={styles.projectPlaceholderText}>
-                            Empty Project
+                            {item.sheetCount > 0 ? 'Open project to preview' : 'Empty Project'}
                           </Text>
                         </View>
                       )}
@@ -756,7 +760,7 @@ export default function my_projects_page() {
                         {item.name}
                       </Text>
                       <Text style={styles.projectMeta}>
-                        {item.sheets.length} sheet(s) • {totalTasks} task(s)
+                        {item.sheetCount} sheet(s) • {item.taskCount} task(s)
                       </Text>
                       <Text style={styles.projectDate}>
                         Created {item.createdAt}

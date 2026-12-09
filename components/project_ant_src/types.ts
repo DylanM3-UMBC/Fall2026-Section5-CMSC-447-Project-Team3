@@ -53,5 +53,7 @@ export interface Project {
   name: string;
   createdAt: string;
   sheets: SheetFile[];
+  sheetCount: number;
+  taskCount: number;
   nextTaskNumber: number;
 }
