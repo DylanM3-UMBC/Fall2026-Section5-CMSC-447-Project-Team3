@@ -1,11 +1,12 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Image, ImageStyle, Modal, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { showImagePicker } from '../../../components/imageProfilePicker';
 import AppHeader from '../../../components/AppHeader';
 import WeeklyTaskChart from '../../../components/weeklyTaskChart';
 import { useUser } from '../../../hooks/useUser';
 import { authenticatedFetch } from '../../lib/api';
+import { imageFormData } from '../../lib/profileImage';
 
 type DashboardProject = {
   project_id: number;
@@ -36,6 +37,12 @@ interface DashboardStyles {
   imageContainer: ViewStyle;
   placeholderImage: ViewStyle;  
   editBadge: ViewStyle;
+  imageErrorOverlay: ViewStyle;
+  imageErrorDialog: ViewStyle;
+  imageErrorTitle: TextStyle;
+  imageErrorMessage: TextStyle;
+  imageErrorButton: ViewStyle;
+  imageErrorButtonText: TextStyle;
   chartCardContainer: ViewStyle;
   projectList: ViewStyle;
   projectRow: ViewStyle;
@@ -85,6 +92,8 @@ export default function Index() {
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [profileImageError, setProfileImageError] = useState('');
+  const [savingProfileImage, setSavingProfileImage] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
@@ -113,6 +122,50 @@ export default function Index() {
     void loadProjects();
     return () => { active = false; };
   }, []));
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    const loadProfileImage = async () => {
+      try {
+        const response = await authenticatedFetch('/profile/image');
+        if (!response.ok) throw new Error('Could not load profile image.');
+        const data = await response.json();
+        if (active) setProfileImage(data.profile_img ?? null);
+      } catch {
+        // Keep the current photo if a refresh fails; this is not an upload error.
+      }
+    };
+    void loadProfileImage();
+    return () => { active = false; };
+  }, []));
+
+  const saveProfileImage = async (uri: string) => {
+    setSavingProfileImage(true);
+    setProfileImageError('');
+    let errorMessage = 'Could not upload your photo. Check your connection and try again.';
+    try {
+      let form: FormData;
+      try {
+        form = await imageFormData(uri);
+      } catch {
+        errorMessage = 'Could not read the selected photo. Choose it again or select another photo.';
+        throw new Error(errorMessage);
+      }
+      const response = await authenticatedFetch('/profile/image', { method: 'POST', body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        errorMessage = typeof data.error === 'string'
+          ? data.error
+          : 'Could not upload your photo. Please try again.';
+        throw new Error(errorMessage);
+      }
+      setProfileImage(data.profile_img);
+    } catch {
+      setProfileImageError(errorMessage);
+    } finally {
+      setSavingProfileImage(false);
+    }
+  };
 
   const visibleProjects = projects.filter((project) =>
     activeTab === 'Your Projects' ? project.is_owner : !project.is_owner
@@ -163,7 +216,7 @@ export default function Index() {
                   />
                 </View>
 
-                <TouchableOpacity style={styles.imageContainer} onPress={() => showImagePicker(setProfileImage)}>
+                <TouchableOpacity style={styles.imageContainer} disabled={savingProfileImage} onPress={() => showImagePicker((uri) => { if (uri) void saveProfileImage(uri); })}>
                   {profileImage ? (<Image source={{uri: profileImage}} style={styles.profileImage} />) : ( 
                     <View style={styles.placeholderImage}>
                       <Text style={styles.placeholderText}>+</Text>
@@ -171,7 +224,7 @@ export default function Index() {
                   )} 
                   
                   <View style={styles.editBadge}>
-                    <Text style={styles.editText}>Edit</Text>
+                    <Text style={styles.editText}>{savingProfileImage ? 'Saving…' : 'Edit'}</Text>
                   </View>
                 </TouchableOpacity>
 
@@ -285,6 +338,22 @@ export default function Index() {
           </ScrollView>
         </>
       )}
+      <Modal
+        visible={Boolean(profileImageError)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setProfileImageError('')}
+      >
+        <View style={styles.imageErrorOverlay}>
+          <View style={styles.imageErrorDialog}>
+            <Text style={styles.imageErrorTitle}>Photo upload failed</Text>
+            <Text style={styles.imageErrorMessage}>{profileImageError}</Text>
+            <TouchableOpacity style={styles.imageErrorButton} onPress={() => setProfileImageError('')} accessibilityRole="button">
+              <Text style={styles.imageErrorButtonText}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -298,6 +367,30 @@ const createStyles = (width: number): DashboardStyles => {
       flex: 1,
       backgroundColor: '#fff',
     },
+    imageErrorOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.45)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+    },
+    imageErrorDialog: {
+      width: '100%',
+      maxWidth: 380,
+      backgroundColor: '#fff',
+      borderRadius: 12,
+      padding: 24,
+    },
+    imageErrorTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12, color: '#111' },
+    imageErrorMessage: { fontSize: 16, lineHeight: 23, color: '#333', marginBottom: 20 },
+    imageErrorButton: {
+      alignSelf: 'flex-end',
+      backgroundColor: '#F8B125',
+      borderRadius: 6,
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+    },
+    imageErrorButtonText: { color: '#111', fontWeight: '700' },
     scrollBoxWrapper: {
       height: 210, 
       width: '100%',

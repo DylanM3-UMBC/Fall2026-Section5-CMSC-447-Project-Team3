@@ -1,19 +1,29 @@
 import { supabase } from "@/lib/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUser } from "../hooks/useUser";
+import { authenticatedFetch } from "../src/lib/api";
 
 export default function ProfileMenu({ avatarUri }: { avatarUri?: string | null }) {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
+  const [savedImage, setSavedImage] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, name } = useUser();
-  const imageUri = [avatarUri, user?.user_metadata?.avatar_url, user?.user_metadata?.picture]
+  useEffect(() => {
+    let active = true;
+    authenticatedFetch('/profile/image')
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((data) => { if (active) setSavedImage(data?.profile_img ?? null); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user?.id, avatarUri]);
+  const imageUri = [avatarUri, savedImage, user?.user_metadata?.avatar_url, user?.user_metadata?.picture]
     .find((value): value is string => typeof value === "string" && value.length > 0);
   const initials = name === "Your account"
     ? "?"

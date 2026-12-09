@@ -7,6 +7,7 @@ import { Alert, Image, Modal, Platform, StyleSheet, Text, TextInput, TouchableOp
 import { SafeAreaView } from "react-native-safe-area-context";
 import { signupBackground } from "@/lib/authBackground";
 import { API_URL } from "../../lib/supabase";
+import { imageFormData } from "../../lib/profileImage";
 
 
 // Define the TypeScript interface for User profile for login only
@@ -44,37 +45,53 @@ export default function onBoardingScreen() {
     const handleSubmitProfile = async () => {
         setMessage("Creating account…");
         if (!name || !email || !password) {
+        setMessage("");
         setErrorMessage('Please fill out every field.');
         setShowPreview(true)
         return;
         }
 
         try {
-            const [firstName, lastName] = name.split(' ');
+            const [firstName, ...lastNameParts] = name.trim().split(/\s+/);
+            const lastName = lastNameParts.join(' ');
+            let form: FormData | null = null;
+            if (profileImage) {
+                try {
+                    form = await imageFormData(profileImage);
+                } catch {
+                    setMessage("");
+                    setErrorMessage('Could not read the selected photo. Choose it again or select another photo.');
+                    setShowPreview(true);
+                    return;
+                }
+            }
+            form?.append('firstName', firstName);
+            form?.append('lastName', lastName);
+            form?.append('email', email);
+            form?.append('password', password);
             const response = await fetch(`${API_URL}/signup`, {
                 method: 'POST',
-                headers: {
-                'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                firstName,
-                lastName,
-                email,
-                password,
-                }),
+                headers: form ? undefined : { 'Content-Type': 'application/json' },
+                body: form ?? JSON.stringify({ firstName, lastName, email, password }),
             });
         
             const result = await response.json();
             
             if (!response.ok) {
+                setMessage("");
                 setShowPreview(true)
                 setErrorMessage(result.error || 'Signup failed.');
                 return;
             }
             setMessage(result.message)
+            if (result.image_error) {
+                setErrorMessage(`Your account was created, but the photo was not saved. ${result.image_error} You can add it after signing in.`);
+                setShowPreview(true);
+            }
         } catch (error) {
+            setMessage("");
             setShowPreview(true)
-            setErrorMessage(`Could not connect to the backend: ${error}`);
+            setErrorMessage('Could not complete signup. Check your connection and try again.');
         }
     }
 

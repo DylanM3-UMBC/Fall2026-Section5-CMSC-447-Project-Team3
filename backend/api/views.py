@@ -10,6 +10,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from supabase import ClientOptions, create_client
 from supabase_auth.errors import AuthApiError
+from storage3.exceptions import StorageApiError
 
 from io import BytesIO
 from pypdf import PdfReader
@@ -25,8 +26,59 @@ FRONTEND_RESET_URL = os.environ.get(
 )
 
 FILE_SIZE_LIMIT = 10 * 1024 * 1024
+PROFILE_IMAGE_SIZE_LIMIT = 5 * 1024 * 1024
+PROFILE_IMAGE_BUCKET = "user-profile-images"
 
 logger = logging.getLogger(__name__)
+
+
+class ProfileImageTooLarge(ValueError):
+    pass
+
+
+def profile_image_upload_error(error):
+    if isinstance(error, StorageApiError):
+        if str(error.status) == "413" or error.code == "EntityTooLarge":
+            return "This photo exceeds the storage bucket's size limit. Choose a smaller photo.", 413
+        if error.code == "InvalidMimeType":
+            return "This photo type is not allowed by the storage bucket. Choose a JPEG or PNG photo.", 400
+    return "Could not save your profile photo. Please try again later.", 500
+
+
+def read_profile_image(image):
+    if image is None:
+        raise ValueError("Choose an image.")
+    if image.size > PROFILE_IMAGE_SIZE_LIMIT:
+        raise ProfileImageTooLarge("Profile photo must be 5 MB or smaller. Choose a smaller photo.")
+    contents = image.read()
+    if contents.startswith(b"\xff\xd8\xff"):
+        return contents, "image/jpeg", "jpg"
+    if contents.startswith(b"\x89PNG\r\n\x1a\n"):
+        return contents, "image/png", "png"
+    raise ValueError("Profile photo must be a JPEG or PNG. Choose a different photo.")
+
+
+def save_profile_image(user_id, contents, content_type, extension):
+    path = f"{user_id}/{uuid4()}.{extension}"
+    bucket = supabase_admin.storage.from_(PROFILE_IMAGE_BUCKET)
+    bucket.upload(path=path, file=contents, file_options={"content-type": content_type})
+    try:
+        image_url = bucket.get_public_url(path)
+        result = (
+            supabase_admin.table("profile")
+            .update({"profile_img": image_url})
+            .eq("user_record", user_id)
+            .execute()
+        )
+        if not result.data:
+            raise ValueError("No profile record exists for this user.")
+        return image_url
+    except Exception:
+        try:
+            bucket.remove([path])
+        except Exception:
+            logger.exception("Could not remove unused profile image")
+        raise
 
 
 def accessible_project(project_id, user_id):
@@ -72,12 +124,15 @@ this is the method called to sign up a new user
 @csrf_exempt
 @require_http_methods(["POST"])
 def signup(request):
-    try:
-        data = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({
-            "error": "Request body must be valid JSON"
-        }, status=400)
+    if request.content_type == "multipart/form-data":
+        data = request.POST
+    else:
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({"error": "Request body must be valid JSON"}, status=400)
+    if not isinstance(data, dict) and not hasattr(data, "get"):
+        return JsonResponse({"error": "Expected signup fields."}, status=400)
     
     first_name = data.get("firstName", "").strip()
     last_name = data.get("lastName", "").strip()
@@ -95,6 +150,14 @@ def signup(request):
             "error": "Password must be at least 8 characters"
         }, status=400)
 
+    image_data = None
+    if request.FILES.get("image"):
+        try:
+            image_data = read_profile_image(request.FILES["image"])
+        except ValueError as error:
+            status = 413 if isinstance(error, ProfileImageTooLarge) else 400
+            return JsonResponse({"error": str(error)}, status=status)
+
     try:
         response = supabase.auth.sign_up({
             "email": email,
@@ -109,6 +172,15 @@ def signup(request):
         })
 
         session = response.session
+        image_error = None
+        if image_data:
+            try:
+                if response.user is None:
+                    raise ValueError("Signup did not return a user record.")
+                save_profile_image(response.user.id, *image_data)
+            except Exception as error:
+                logger.exception("Account created, but profile image could not be saved")
+                image_error, _ = profile_image_upload_error(error)
 
         return JsonResponse({
             "message": (
@@ -116,6 +188,7 @@ def signup(request):
                 if session is None
                 else "Signup processed. You can now sign in."
             ),
+            "image_error": image_error,
             "requires_email_confirmation": session is None,
         }, status=201)
 
@@ -125,6 +198,41 @@ def signup(request):
         return JsonResponse({
             "error": f"Unable to create account: {error}"
         }, status=400)
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+@require_supabase_user
+def profile_image(request):
+    user_id = request.supabase_user.id
+    if request.method == "GET":
+        try:
+            result = (
+                supabase_admin.table("profile")
+                .select("profile_img")
+                .eq("user_record", user_id)
+                .limit(1)
+                .execute()
+            )
+            return JsonResponse({
+                "profile_img": result.data[0].get("profile_img") if result.data else None
+            })
+        except Exception:
+            logger.exception("Could not load profile image")
+            return JsonResponse({"error": "Could not load profile image."}, status=500)
+
+    try:
+        image_data = read_profile_image(request.FILES.get("image"))
+    except ValueError as error:
+        status = 413 if isinstance(error, ProfileImageTooLarge) else 400
+        return JsonResponse({"error": str(error)}, status=status)
+    try:
+        image_url = save_profile_image(user_id, *image_data)
+        return JsonResponse({"profile_img": image_url})
+    except Exception as error:
+        logger.exception("Could not save profile image")
+        message, status = profile_image_upload_error(error)
+        return JsonResponse({"error": message}, status=status)
 
 
 
