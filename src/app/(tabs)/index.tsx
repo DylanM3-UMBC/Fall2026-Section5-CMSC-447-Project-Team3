@@ -1,8 +1,8 @@
-import { Link, useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { showImagePicker } from '../../../components/imageProfilePicker';
-import ProfileMenu from "../../../components/ProfileMenu";
+import AppHeader from '../../../components/AppHeader';
 import WeeklyTaskChart from '../../../components/weeklyTaskChart';
 import { useUser } from '../../../hooks/useUser';
 import { authenticatedFetch } from '../../lib/api';
@@ -17,9 +17,6 @@ type DashboardProject = {
 
 interface DashboardStyles {
   screenContainer: ViewStyle;
-  stickyHeaderWrapper: ViewStyle;
-  topNavbar: ViewStyle;
-  innerNavbar: ViewStyle;
   mainScroll: ViewStyle;
   scrollContent: ViewStyle;
   centerLayoutWrapper: ViewStyle;
@@ -45,12 +42,6 @@ interface DashboardStyles {
   projectRowName: TextStyle;
   projectRowMeta: TextStyle;
   projectRowArrow: TextStyle;
-  navLinks: ViewStyle;
-  navItem: ViewStyle;
-
-  navLogo: ImageStyle;
-  navLogoButton: ViewStyle;
-  navLinksContent: ViewStyle;
   profileBannerImage: ImageStyle
   profileImage: ImageStyle;   
 
@@ -66,7 +57,6 @@ interface DashboardStyles {
   createProjectText: TextStyle;
   placeholderText: TextStyle;
   editText: TextStyle;
-  navText: TextStyle;
 }
 
 const myWeeklyTasks = [
@@ -78,12 +68,6 @@ const myWeeklyTasks = [
   { day: 'Sat', tasks: 0 },
   { day: 'Sun', tasks: 0 },
 ];
-
-const NAV_ITEMS = [
-  { label: 'Dashboard', route: '/' },
-  { label: 'My Projects', route: '/my_projects_page' },
-  { label: 'Task Summary Reports', route: '/my_task_summary' },
-] as const;
 
 const SIDEBAR_DATA = [
   { title: 'UMBC Campus', icon: '🎓' },
@@ -156,40 +140,7 @@ export default function Index() {
         <View style={{ flex: 1, backgroundColor: '#fff' }} />
       ) : (
         <>
-          {/* 1. STICKY MOUNT LAYER: Keeps header pinned at the top naturally */}
-          <View style={styles.stickyHeaderWrapper}>
-            <View style={styles.topNavbar}>
-              <View style={styles.innerNavbar}>
-                <Link href="/" asChild>
-                  <TouchableOpacity style={styles.navLogoButton} accessibilityLabel="Go to dashboard">
-                    <Image
-                      source={require("../../../assets/images/myumbclogo.png")}
-                      style={styles.navLogo}
-                    />
-                  </TouchableOpacity>
-                </Link>
-
-                <ScrollView
-                  horizontal
-                  style={styles.navLinks}
-                  contentContainerStyle={styles.navLinksContent}
-                  showsHorizontalScrollIndicator={false}
-                >
-                  {NAV_ITEMS.map((item) => (
-                    <Link key={item.label} href={item.route} asChild>
-                      <TouchableOpacity>
-                        <Text style={styles.navText}>{item.label}</Text>
-                      </TouchableOpacity>
-                    </Link>
-                  ))}
-                </ScrollView>
-                <View style={styles.navItem}>
-                  <ProfileMenu avatarUri={profileImage} />
-                </View>
-                
-              </View>
-            </View>
-          </View>
+          <AppHeader avatarUri={profileImage} />
 
           {/* 2. MAIN SCROLL CONTAINER */}
           <ScrollView 
@@ -347,43 +298,11 @@ const createStyles = (width: number): DashboardStyles => {
       flex: 1,
       backgroundColor: '#fff',
     },
-    stickyHeaderWrapper: {
-      position: 'absolute',
-      top: 0,
-      zIndex: 100,
-      width: '100%',
-    },
-    topNavbar: {
-      width: '100%',
-      height: 56,
-      backgroundColor: '#000',
-      borderBottomWidth: 4,
-      borderBottomColor: '#F8B125', 
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    innerNavbar: {
-      width: contentWidth,
-      height: 52,
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 15,
-    },
     scrollBoxWrapper: {
       height: 210, 
       width: '100%',
       backgroundColor: '#fff',
       borderRadius: 8,
-    },
-    navLogo: {
-      width: 136,
-      height: 48,
-      resizeMode: 'contain',
-    },
-    navLogoButton: {
-      width: 136,
-      height: 52,
-      justifyContent: 'center',
     },
     mainScroll: {
       flex: 1,
@@ -624,26 +543,6 @@ const createStyles = (width: number): DashboardStyles => {
     projectRowArrow: {
       color: '#666',
       fontSize: 24,
-    },
-    navLinks: {
-      flex: 1,
-      marginLeft: 18,
-      marginRight: 16,
-    },
-    navLinksContent: {
-      flexDirection: 'row',
-      gap: 24,
-      alignItems: 'center',
-      paddingRight: 4,
-    },
-    navText: {
-      color: '#FFFFFF',
-      fontSize: 16,
-      fontWeight: '500',
-    },
-    navItem: {
-      justifyContent: 'center',
-      alignItems: 'center',
     },
   });
 };

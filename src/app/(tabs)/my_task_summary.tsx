@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from 'expo-router';
 import { FlatList, Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from "react-native";
 import { EmptyPlaceholder, FileCard, PickerWrapper, UploadedFile } from '../../../components/pdfprojectItemComponent';
-import ProfileMenu from '../../../components/ProfileMenu';
+import AppHeader from '../../../components/AppHeader';
 
 
 const current = new Date();
@@ -15,10 +14,6 @@ const current_day: string = current.toLocaleDateString('en-US', {
 
 interface DashboardStyles {
   screenContainer: ViewStyle;
-  stickyHeaderWrapper: ViewStyle;
-  topNavbar: ViewStyle;
-  innerNavbar: ViewStyle;
-  navLogo: ImageStyle;
   mainScroll: ViewStyle;
   scrollContent: ViewStyle;
   centerLayoutWrapper: ViewStyle;
@@ -71,22 +66,7 @@ export default function my_task_summary() {
         <View style={{ flex: 1, backgroundColor: '#fff' }} />
       ) : (
             <>
-            {/* 1. STICKY MOUNT LAYER: Keeps header pinned at the top naturally */}
-            <View style={styles.stickyHeaderWrapper}>
-              <View style={styles.topNavbar}>
-                <View style={styles.innerNavbar}>
-                  <Link href="/" asChild>
-                    <TouchableOpacity accessibilityLabel="Go to dashboard">
-                      <Image
-                        source={require("../../../assets/images/myumbclogo.png")}
-                        style={styles.navLogo}
-                      />
-                    </TouchableOpacity>
-                  </Link>
-                  <ProfileMenu />
-                </View>
-              </View>
-            </View>
+            <AppHeader />
             
             {/* 2. MAIN SCROLL CONTAINER */}
             <ScrollView 
@@ -165,34 +145,6 @@ const createStyles = (width: number): DashboardStyles => {
     screenContainer: {
       flex: 1,
       backgroundColor: '#fff',
-    },
-    stickyHeaderWrapper: {
-      position: 'sticky',
-      top: 0,
-      zIndex: 100,
-      width: '100%',
-    },
-    topNavbar: {
-      width: '100%',
-      height: 56,
-      backgroundColor: '#000',
-      borderBottomWidth: 4,
-      borderBottomColor: '#F8B125', 
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    innerNavbar: {
-      width: contentWidth,
-      height: 52,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 15,
-    },
-    navLogo: {
-      width: 136,
-      height: 48,
-      resizeMode: 'contain',
     },
     mainScroll: {
       flex: 1,

@@ -25,7 +25,7 @@ import { authenticatedFetch } from '../../lib/api';
 import { MAX_FILE_SIZE } from '../../lib/supabase';
 
 import ShareProjectModal from '../../../components/ShareProjectModal';
-import ProfileMenu from '../../../components/ProfileMenu';
+import AppHeader from '../../../components/AppHeader';
 
 type SavedFloor = {
   floor_id: number;
@@ -495,6 +495,12 @@ export default function my_projects_page() {
   if (activeProject) {
     return (
       <View style={styles.container}>
+        <View style={styles.fullWidthHeader}>
+          <AppHeader onProjectsPress={() => {
+            setActiveSheetId(null);
+            setActiveProjectId(null);
+          }} />
+        </View>
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <TouchableOpacity
@@ -533,7 +539,6 @@ export default function my_projects_page() {
             >
               <Text style={styles.uploadBtnText}>+ Upload PDF</Text>
             </TouchableOpacity>
-            <ProfileMenu />
           </View>
 
           {pendingMobilePdf && (
@@ -679,6 +684,7 @@ export default function my_projects_page() {
   // =========================================================================
   return (
     <View style={styles.dashboardContainer}>
+      <AppHeader />
       <ScrollView
         style={styles.mainScroll}
         contentContainerStyle={styles.scrollContent}
@@ -704,7 +710,6 @@ export default function my_projects_page() {
               >
                 <Text style={styles.uploadBtnText}>+ New Project</Text>
               </TouchableOpacity>
-              <ProfileMenu />
             </View>
           </View>
         </View>
@@ -1024,6 +1029,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   container: { flex: 1, backgroundColor: '#F4F6F8', padding: 24 },
+  fullWidthHeader: { marginHorizontal: -24, marginTop: -24, marginBottom: 24 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
