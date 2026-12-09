@@ -1,6 +1,7 @@
 import type { DocumentPickerAsset } from 'expo-document-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -95,6 +96,7 @@ async function saveFloorTasks(projectId: string, floorId: string, tasks: TaskPin
 }
 
 export default function my_projects_page() {
+  const { projectId } = useLocalSearchParams<{ projectId?: string }>();
   const [shareProject, setShareProject] = useState<{ id: string; name: string } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [targetIdVar, setTargetIdVar] = useState<string>(" ");
@@ -126,6 +128,7 @@ export default function my_projects_page() {
   const [progress, setProgress] = useState<string>('');
 
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
+  const activeProjectAvailable = activeProject !== null;
   const activeSheet = activeProject?.sheets.find((s) => s.id === activeSheetId) || null;
   const filteredProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -142,6 +145,10 @@ export default function my_projects_page() {
     const base64 = await FileSystem.readAsStringAsync(download.uri, { encoding: 'base64' });
     setPendingMobilePdf({ base64, baseName: floors[0].pdf_name || 'PDF', floors, remaining, projectId });
   };
+
+  useEffect(() => {
+    if (projectId) setActiveProjectId(projectId);
+  }, [projectId]);
 
   useEffect(() => {
     if (!activeProjectId) return;
@@ -196,7 +203,7 @@ export default function my_projects_page() {
 
     void loadFloors();
     return () => { cancelled = true; };
-  }, [activeProjectId]);
+  }, [activeProjectId, activeProjectAvailable]);
   
   // Delete a project from the dashboard
   const handleDeleteProject = async (projectId: string, projectName: string) => {

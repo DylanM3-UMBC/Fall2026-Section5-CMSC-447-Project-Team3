@@ -1,10 +1,19 @@
-import { Link, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, ImageStyle, ScrollView, StyleSheet, Text, TextStyle, TouchableOpacity, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { showImagePicker } from '../../../components/imageProfilePicker';
 import ProfileMenu from "../../../components/ProfileMenu";
 import WeeklyTaskChart from '../../../components/weeklyTaskChart';
 import { useUser } from '../../../hooks/useUser';
+import { authenticatedFetch } from '../../lib/api';
+
+type DashboardProject = {
+  project_id: number;
+  project_name: string;
+  sheet_count: number;
+  task_count: number;
+  is_owner: boolean;
+};
 
 interface DashboardStyles {
   screenContainer: ViewStyle;
@@ -31,6 +40,11 @@ interface DashboardStyles {
   placeholderImage: ViewStyle;  
   editBadge: ViewStyle;
   chartCardContainer: ViewStyle;
+  projectList: ViewStyle;
+  projectRow: ViewStyle;
+  projectRowName: TextStyle;
+  projectRowMeta: TextStyle;
+  projectRowArrow: TextStyle;
   navLinks: ViewStyle;
   navItem: ViewStyle;
 
@@ -81,6 +95,9 @@ export default function Index() {
 
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('Your Projects');
+  const [projects, setProjects] = useState<DashboardProject[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState('');
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -90,6 +107,30 @@ export default function Index() {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setProjectsLoading(true);
+    setProjectsError('');
+    const loadProjects = async () => {
+      try {
+        const response = await authenticatedFetch('/projects');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load projects.');
+        if (active) setProjects(data.projects);
+      } catch (error) {
+        if (active) setProjectsError(error instanceof Error ? error.message : 'Could not load projects.');
+      } finally {
+        if (active) setProjectsLoading(false);
+      }
+    };
+    void loadProjects();
+    return () => { active = false; };
+  }, []));
+
+  const visibleProjects = projects.filter((project) =>
+    activeTab === 'Your Projects' ? project.is_owner : !project.is_owner
+  );
 
   // getHours() always returns 0-23 regardless of 12h/24h phone settings, 0 to 11 = AM | 12 to 23 = PM
   const isPM = currentTime.getHours() >= 12;
@@ -203,7 +244,7 @@ export default function Index() {
                     </TouchableOpacity>
                   </View>
 
-                  {activeTab === 'Your Projects' ? (
+                  {activeTab === 'Your Projects' && (
                     <View style={styles.chartCardContainer}>
                       <WeeklyTaskChart
                         data={myWeeklyTasks}
@@ -212,10 +253,37 @@ export default function Index() {
                         pointColor="#000000"
                       />
                     </View>
-                  ) : (
-                    /* Render your shared projects list view here */
-                    <Text style={styles.placeholderText_Project}>No Shared Projects...</Text>
-                  )}  
+                  )}
+                  <View style={styles.projectList}>
+                    {projectsLoading ? (
+                      <ActivityIndicator color="#F8B125" />
+                    ) : projectsError ? (
+                      <Text style={styles.placeholderText_Project}>{projectsError}</Text>
+                    ) : visibleProjects.length === 0 ? (
+                      <Text style={styles.placeholderText_Project}>
+                        {activeTab === 'Your Projects' ? 'No projects yet.' : 'No projects shared with you yet.'}
+                      </Text>
+                    ) : (
+                      visibleProjects.map((project) => (
+                        <TouchableOpacity
+                          key={project.project_id}
+                          style={styles.projectRow}
+                          onPress={() => router.push({
+                            pathname: '/my_projects_page',
+                            params: { projectId: String(project.project_id) },
+                          })}
+                        >
+                          <View>
+                            <Text style={styles.projectRowName}>{project.project_name}</Text>
+                            <Text style={styles.projectRowMeta}>
+                              {project.sheet_count} sheet(s) • {project.task_count} task(s)
+                            </Text>
+                          </View>
+                          <Text style={styles.projectRowArrow}>›</Text>
+                        </TouchableOpacity>
+                      ))
+                    )}
+                  </View>
                 </View>
 
                 
@@ -513,6 +581,35 @@ const createStyles = (width: number): DashboardStyles => {
       borderWidth: 1,
       borderRadius: 3,
       boxShadow: '0px 1px 2px rgba(0, 0, 0, 0.3)',
+    },
+    projectList: {
+      marginTop: 16,
+      gap: 8,
+    },
+    projectRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: '#d7d9dd',
+      borderRadius: 6,
+      backgroundColor: '#fff',
+    },
+    projectRowName: {
+      color: '#222',
+      fontSize: 16,
+      fontWeight: '600',
+    },
+    projectRowMeta: {
+      color: '#666',
+      fontSize: 13,
+      marginTop: 4,
+    },
+    projectRowArrow: {
+      color: '#666',
+      fontSize: 24,
     },
     navLinks: {
       position: 'absolute',
