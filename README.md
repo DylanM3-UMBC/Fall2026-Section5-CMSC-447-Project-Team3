@@ -44,12 +44,12 @@ Open http://localhost:8081 in your browser, or http://localhost:8081/signup to t
 ## To start the backend
 
 #### first-time setup
-In a second terminal, start from the repository root. Set up Python dependencies **once**:
+In a second terminal, start from the repository root. Use **Python 3.12 or newer** for Django 6.1, and set up Python dependencies **once**:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install django django-cors-headers python-dotenv supabase pypdf
+python -m pip install -r backend/requirements.txt
 ```
 
 Create a `.env` file in the **repository root** (beside `package.json`, not inside `backend/`) with your Supabase project values:

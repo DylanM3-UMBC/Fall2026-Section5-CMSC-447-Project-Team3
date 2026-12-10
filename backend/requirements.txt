@@ -1,0 +1,12 @@
+# Django API server
+Django>=6.1,<7.0
+django-cors-headers>=4.9,<5.0
+
+# Environment variable loading
+python-dotenv>=1.1,<2.0
+
+# Supabase Auth, database, and storage access
+supabase>=2.27,<3.0
+
+# PDF validation and parsing
+pypdf>=6.0,<8.0
